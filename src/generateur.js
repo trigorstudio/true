@@ -61,10 +61,14 @@ export function valideCase(brut, schema = CATALOGUE) {
   for (const item of Array.isArray(brut.interactions) ? brut.interactions.slice(0, 2) : []) {
     const on = String(item?.on || '').toLowerCase();
     const faire = String(item?.do || '').toLowerCase();
-    const autorisee = schema.interactions.some((i) => i.on === on && i.do === faire);
-    if (!autorisee) throw new Error(`Interaction hors catalogue : ${on}:${faire}`);
-    const interaction = { on, do: faire };
-    if (faire === 'openpanel') {
+    // le catalogue est écrit en camelCase (openPanel) : on compare en minuscules
+    // puis on réémet la forme canonique du catalogue
+    const canonique = schema.interactions.find(
+      (i) => i.on.toLowerCase() === on && i.do.toLowerCase() === faire,
+    );
+    if (!canonique) throw new Error(`Interaction hors catalogue : ${on}:${faire}`);
+    const interaction = { on: canonique.on, do: canonique.do };
+    if (canonique.do.toLowerCase() === 'openpanel') {
       const texte = String(item.text || '').trim().slice(0, 240);
       if (texte.length < 3) throw new Error('Une interaction openPanel exige un texte');
       interaction.text = texte;
