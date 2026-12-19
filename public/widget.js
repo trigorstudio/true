@@ -11,9 +11,13 @@ const example = {
   }]
 };
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+
 function verdictHtml(verdict) {
   const cls = verdict.decision === 'approved' ? 'ok' : 'bad';
-  return `<h3 class="${cls}">${verdict.decision}</h3><p>Lane: ${verdict.lane || '?'} · Coût estimé: ${verdict.cost?.chargedUnits ?? '?'} unités, payées par le contributeur</p><pre>${JSON.stringify({ blockers: verdict.blockers, issues: verdict.issues, errors: verdict.errors }, null, 2)}</pre>`;
+  return `<h3 class="${cls}">${escapeHtml(verdict.decision)}</h3><p>Lane: ${escapeHtml(verdict.lane || '?')} · Coût estimé: ${escapeHtml(verdict.cost?.chargedUnits ?? '?')} unités, payées par le contributeur</p><pre>${escapeHtml(JSON.stringify({ blockers: verdict.blockers, issues: verdict.issues, errors: verdict.errors }, null, 2))}</pre>`;
 }
 
 export function mountTrueWidget(root) {
@@ -36,7 +40,7 @@ export function mountTrueWidget(root) {
       });
       out.innerHTML = verdictHtml(await response.json());
     } catch (error) {
-      out.innerHTML = `<p class="bad">${error.message}</p>`;
+      out.innerHTML = `<p class="bad">${escapeHtml(error.message)}</p>`;
     }
   };
 }
