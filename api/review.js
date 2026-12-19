@@ -22,6 +22,7 @@ function send(res, status, value) {
 export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-headers', 'content-type,x-openrouter-key');
+  res.setHeader('access-control-allow-methods', 'POST,OPTIONS');
   if (req.method === 'OPTIONS') {
     res.writeHead ? res.writeHead(204) : res.status(204);
     return res.end();
@@ -30,7 +31,9 @@ export default async function handler(req, res) {
 
   try {
     const contribution = await readBody(req);
-    const policyPath = contribution.policyPath || 'policies/example.json';
+    const policyName = contribution.policy || 'example';
+    if (!/^[a-z0-9-]+$/i.test(policyName)) throw new Error('Politique inconnue');
+    const policyPath = new URL(`../policies/${policyName}.json`, import.meta.url);
     const policy = JSON.parse(readFileSync(policyPath, 'utf8'));
     const verdict = await reviewContribution(contribution, {
       policy,
