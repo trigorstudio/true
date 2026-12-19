@@ -164,7 +164,7 @@ export function analyzeFile(file) {
     // Une contribution CSS/HTML peut dessiner, pas sortir du projet : on refuse tout ce qui
     // produit une requête réseau, exécute du script ou charge une ressource distante.
     const interdits = [
-      [/url\s*\(/i, 'external-links', 'URL externe (url()) dans le CSS'],
+      [/url\s*\(\s*['"]?\s*(?!data:)/i, 'external-links', 'URL externe (url()) dans le CSS'],
       [/@import/i, 'external-links', 'Import de feuille externe (@import)'],
       [/https?:\/\//i, 'network', 'Adresse http(s) dans le contenu'],
       [/<script/i, 'dynamic-code', 'Balise script dans le HTML'],
