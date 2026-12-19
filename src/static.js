@@ -23,6 +23,12 @@ export function lineOf(content, index) {
   return content.slice(0, index).split('\n').length;
 }
 
+const FORBIDDEN_MODULES = new Map([
+  ['network', /^(node:)?(http|https|net|tls|dgram|dns|fetch|undici)|^node-fetch$|^axios$/],
+  ['filesystem', /^(node:)?fs(\/|$)/],
+  ['process-control', /^(node:)?(child_process|process|worker_threads|cluster|vm)$/]
+]);
+
 function pushText(texts, type, raw, content, index) {
   if (!raw.trim()) return;
   texts.push({
@@ -93,7 +99,7 @@ export function separateCodeAndText(source) {
         continue;
       }
       if (char === quote) {
-        pushText(texts, 'string', buffer, source, start);
+        pushText(texts, quote === '`' ? 'template' : 'string', buffer, source, start);
         structure += `"T${texts.length}"`;
         state = 'code';
         i += 1;
@@ -140,19 +146,38 @@ export function analyzeFile(file) {
   }
 
   const capabilities = [];
+  const addCapability = (capability, message, index = 0, severity = 'medium') => {
+    if (!capabilities.includes(capability)) capabilities.push(capability);
+    issues.push({
+      severity,
+      code: `capability:${capability}`,
+      capability,
+      message,
+      path,
+      line: lineOf(structure, index)
+    });
+  };
+
   if (language === 'javascript' || language === 'typescript') {
     for (const [capability, pattern] of CAPABILITY_PATTERNS) {
       const match = structure.match(pattern);
-      if (match) {
-        capabilities.push(capability);
-        issues.push({
-          severity: 'medium',
-          code: `capability:${capability}`,
-          capability,
-          message: `Capacité ${capability} détectée`,
-          path,
-          line: lineOf(structure, match.index || 0)
-        });
+      if (match) addCapability(capability, `Capacité ${capability} détectée`, match.index || 0);
+    }
+
+    const textByNumber = new Map(texts.map((item) => [Number(item.id.slice(1)), item.text]));
+    for (const match of structure.matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*)"T(\d+)"/g)) {
+      const specifier = textByNumber.get(Number(match[1]));
+      if (!specifier) continue;
+      for (const [capability, pattern] of FORBIDDEN_MODULES) {
+        if (pattern.test(specifier)) {
+          addCapability(capability, `Module interdit ${specifier}`, match.index || 0);
+        }
+      }
+    }
+
+    for (const item of texts) {
+      if (item.type === 'template' && item.text.includes('${')) {
+        addCapability('dynamic-code', 'Interpolation de template à analyser hors voie verte', 0);
       }
     }
   }

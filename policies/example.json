@@ -8,7 +8,7 @@
     "maxTextBytes": 4096,
     "languages": ["javascript", "typescript"],
     "allowedPermissions": ["draw", "speak", "move"],
-    "forbiddenCapabilities": ["network", "secrets", "filesystem", "storage", "dynamic-code", "external-links"]
+    "forbiddenCapabilities": ["network", "secrets", "filesystem", "process-control", "storage", "dynamic-code", "external-links"]
   },
   "escalation": {
     "doubt": "reject",

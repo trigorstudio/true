@@ -21,8 +21,8 @@ test('un quartier existant ne peut pas être modifié', () => {
 
 test('une nouvelle version de rôle ne remplace pas l’historique', () => {
   let city = createCity();
-  city = registerRoleVersion(city, 'mover', { run: () => true });
-  city = registerRoleVersion(city, 'mover', { run: () => true });
+  city = registerRoleVersion(city, 'mover', { module: 'local-test' });
+  city = registerRoleVersion(city, 'mover', { module: 'local-test' });
   assert.equal(city.roles.mover.versions.length, 2);
   assert.equal(city.roles.mover.versions[0].number, 1);
   assert.equal(city.roles.mover.versions[1].number, 2);
@@ -30,9 +30,9 @@ test('une nouvelle version de rôle ne remplace pas l’historique', () => {
 
 test('une version candidate qui plante ne remplace pas la version active', () => {
   let city = createCity();
-  city = registerRoleVersion(city, 'mover', { run: () => true });
+  city = registerRoleVersion(city, 'mover', { module: 'local-test' });
   city = activateRoleVersion(city, 'mover', 1);
-  city = registerRoleVersion(city, 'mover', { run: () => true });
+  city = registerRoleVersion(city, 'mover', { module: 'local-test' });
   const result = testAndActivateRole(city, 'mover', 2, {
     'mover@2': { run: () => { throw new Error('crash'); } }
   });
@@ -43,7 +43,7 @@ test('une version candidate qui plante ne remplace pas la version active', () =>
 
 test('la fourrière retire le rôle actif sans effacer l’historique', () => {
   let city = createCity();
-  city = registerRoleVersion(city, 'mover', { run: () => true });
+  city = registerRoleVersion(city, 'mover', { module: 'local-test' });
   city = activateRoleVersion(city, 'mover', 1);
   const impounded = impoundRole(city, 'mover', 'incident');
   assert.equal(impounded.activeVersions.mover, undefined);

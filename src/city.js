@@ -33,22 +33,21 @@ export function addDistrict(city, id, data = {}) {
   return freezeDeep(next);
 }
 
-export function registerRoleVersion(city, role, implementation) {
+export function registerRoleVersion(city, role, metadata = {}) {
   if (!role) throw new Error('Rôle manquant');
-  if (!implementation || typeof implementation.run !== 'function') throw new Error('Une version de rôle doit exposer run()');
   const next = mutableCity(city);
   const versions = next.roles[role]?.versions || [];
   const version = {
     number: versions.length + 1,
     role,
-    implementation,
     status: 'candidate',
-    createdAt: implementation.createdAt || new Date().toISOString()
+    createdAt: metadata.createdAt || new Date().toISOString(),
+    metadata: clone({ ...metadata, createdAt: undefined })
   };
-  next.roles[role] = { versions: [...versions, freezeDeep({ ...version, implementation: undefined })] };
-  next[`__impl_${role}_${version.number}`] = implementation;
+  delete version.metadata.createdAt;
+  next.roles[role] = { versions: [...versions, freezeDeep(version)] };
   next.history.push({ type: 'role-version-registered', role, version: version.number, at: version.createdAt });
-  return next;
+  return freezeDeep(next);
 }
 
 export function activateRoleVersion(city, role, versionNumber) {

@@ -36,6 +36,16 @@ test('détecte la capacité réseau dans la structure', () => {
   assert.equal(analysis.issues[0].code, 'capability:network');
 });
 
+test('un import réseau est détecté malgré la séparation des chaînes', () => {
+  const analysis = analyzeFile({ path: 'x.js', content: 'import fetch from "node-fetch";\n' });
+  assert.ok(analysis.capabilities.includes('network'));
+});
+
+test('une interpolation de template sort de la voie verte', () => {
+  const analysis = analyzeFile({ path: 'x.js', content: 'const x = `${fetch("https://x")}`;\n' });
+  assert.ok(analysis.capabilities.includes('dynamic-code'));
+});
+
 test('ne confond pas une instruction dans un texte avec du code', () => {
   const analysis = analyzeFile({ path: 'x.js', content: 'const note = "fetch() ne compte pas";\n' });
   assert.deepEqual(analysis.capabilities, []);
