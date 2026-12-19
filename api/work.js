@@ -111,18 +111,24 @@ export default async function handler(req, res) {
     // ÉTAPE 1 — audit du prompt seul, avant d'écrire quoi que ce soit. Le texte de
     // l'utilisateur est modéré avec sa clé ; un drapeau rouge arrête tout ici.
     try {
+      // Le prompt seul : un fichier « texte » d'une ligne sert de porteur à la modération.
+      // (Sans fichier, la voie est dite « review » faute de matière à revoir et le verdict
+      //  sort « no-review » : le prompt serait refusé pour une raison technique.)
+      const textePrompt = JSON.stringify({ intention: String(demande.intention).slice(0, 600) });
+      const politique = chargePolitique(demande.policy || 'example');
       const auditPrompt = await reviewContribution(
         {
           operation: 'add',
           author: 'contributeur-web',
           manifest: {
-            permissions: [],
-            files: [],
-            texts: [String(demande.intention).slice(0, 600)],
+            permissions: ['draw'],
+            files: ['prompt.json'],
+            texts: [textePrompt],
             intent: String(demande.intention).slice(0, 600),
           },
+          files: [{ path: 'prompt.json', content: textePrompt }],
         },
-        { policy: { ...chargePolitique(demande.policy || 'example'), greenLane: { ...chargePolitique(demande.policy || 'example').greenLane, maxFiles: 0, maxTotalLines: 0, maxTextBytes: 4096, languages: [] } }, openRouterKey: cle },
+        { policy: politique, openRouterKey: cle },
       );
       if (auditPrompt.decision !== 'approved') {
         return send(res, 200, {
