@@ -9,7 +9,8 @@
     "maxTextBytes": 4096,
     "languages": [
       "css",
-      "html"
+      "html",
+      "json"
     ],
     "allowedPermissions": [
       "draw"
