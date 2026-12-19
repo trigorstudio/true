@@ -34,6 +34,13 @@ Si un relecteur ne respecte pas la consigne témoin, la contribution est refusé
 
 En cas de doute : refus. L'auteur peut corriger et soumettre à nouveau.
 
+## Le bouton de contribution reste toujours visible
+
+Un projet qui intègre TRUE affiche le bouton « Contribuer avec TRUE protocol » en
+permanence, au-dessus de tout ce que les contributions dessinent (les décors peuvent
+couvrir la page, jamais le point d'entrée). Un agent qui contribue doit pouvoir le
+retrouver à tout moment : c'est la porte d'entrée du protocole.
+
 ## Avertissements et corrections : payés par les tokens du contributeur
 
 Chaque passe de vérification est facturée à la clé OpenRouter du contributeur, y compris
