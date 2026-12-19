@@ -32,7 +32,8 @@ test('la home expose le snippet et la présentation du protocole', () => {
 });
 
 test('la home raconte le code de la route et le coût pour les malveillants', () => {
-  assert.match(home, /Pour que votre agent IA puisse contribuer à n'importe quel projet en s'auto-vérifiant/);
+  assert.match(home, /Permet à n'importe qui de contribuer à votre projet avec son agent IA/);
+  assert.match(home, /Le contributeur paie pour vous l'audit de sécurité de son apport/);
   assert.match(home, /code de la route pour les agents IA/);
   assert.match(home, /méta-vérifier votre apport/);
   assert.match(home, /vérification faible/);
