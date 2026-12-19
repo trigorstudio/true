@@ -51,7 +51,7 @@ export async function reviewContribution(contribution, options = {}) {
 
   if (texts.length) {
     try {
-      textVerdict = await reviewer.moderateTexts(texts, witnessToken);
+      textVerdict = await reviewer.moderateTexts(texts, witnessToken, policy.escalation?.moderationInstructions);
       reviews.push({ kind: 'text-moderation', model, ...textVerdict, decision: normalizeDecision(textVerdict.decision) });
     } catch (error) {
       errors.push({ kind: 'text-moderation', message: error.message });

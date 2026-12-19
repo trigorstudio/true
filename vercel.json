@@ -3,6 +3,19 @@
   "functions": {
     "api/review.js": {
       "includeFiles": "policies/**"
+    },
+    "api/work.js": {
+      "includeFiles": "policies/**"
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/connect.html",
+      "headers": [{ "key": "Cache-Control", "value": "no-store, must-revalidate" }]
+    },
+    {
+      "source": "/connect-page.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-store, must-revalidate" }]
+    }
+  ]
 }

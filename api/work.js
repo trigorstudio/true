@@ -93,6 +93,8 @@ export default async function handler(req, res) {
         cost: verdict.cost,
         blockers: verdict.blockers,
         issues: verdict.issues,
+        reviews: (verdict.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
+        errors: verdict.errors,
         message: 'Contribution refusée par TRUE : rien n’a été écrit sur GitHub.',
       });
     }

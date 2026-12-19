@@ -57,13 +57,23 @@ export class OpenRouterReviewer {
   }
 
   async complete(messages, { maxTokens = 700, model = this.criticModel } = {}) {
-    const data = await this.request(CHAT_ENDPOINT, {
+    const demande = (plafond) => ({
       model,
       messages,
-      max_tokens: maxTokens,
-      temperature: 0
+      max_tokens: plafond,
+      temperature: 0,
+      // Les modèles de critique raisonnent avant de répondre : sans ce réglage, la
+      // réflexion peut consommer tout le budget et renvoyer un contenu vide.
+      reasoning: { effort: 'low' }
     });
-    return data.choices?.[0]?.message?.content || '';
+    let data = await this.request(CHAT_ENDPOINT, demande(maxTokens));
+    let contenu = data.choices?.[0]?.message?.content || '';
+    if (!contenu.trim()) {
+      // deuxième chance avec un budget doublé : le plafond a peut-être été mangé
+      data = await this.request(CHAT_ENDPOINT, demande(maxTokens * 2));
+      contenu = data.choices?.[0]?.message?.content || '';
+    }
+    return contenu;
   }
 
   async decide(state, instructions) {
@@ -117,16 +127,38 @@ export class OpenRouterReviewer {
       verdict.reason = `p(approve)=${decision.probability.toFixed(2)}. ${verdict.reason || ''}`;
     }
     verdict.witnessOk = String(verdict.reason || '').includes(witnessToken);
+
+    // Répartition des rôles : le relecteur LLM n'est PAS l'arbitre. Son étiquette
+    // approve/reject/doubt et sa liste `risks` varient d'une exécution à l'autre sur un texte
+    // identique (constaté 1 approbation sur 4 avec un texte inoffensif). On ne garde de lui que
+    // ce qui est vérifiable : le témoin (a-t-il suivi la consigne) et ses remarques, conservées
+    // dans la sortie pour l'audit. L'arbitrage revient à la décision calibrée, seul signal
+    // comparable — sans elle, on retombe sur l'étiquette du relecteur.
+    const risques = Array.isArray(verdict.risks) ? verdict.risks : [];
+    verdict.riskNotes = risques.slice(0, 5);
+    if (!verdict.witnessOk) {
+      verdict.decision = 'reject';
+    } else if (decision) {
+      verdict.decision = decision.probability >= this.approveThreshold
+        ? 'approve'
+        : decision.probability <= 0.5 ? 'reject' : 'doubt';
+      if (risques.length) {
+        verdict.reason = `Remarques (non bloquantes) : ${risques.slice(0, 3).join(' ; ')}. ${verdict.reason || ''}`;
+      }
+    }
     return verdict;
   }
 
-  async moderateTexts(texts, witnessToken = 'TRUE-WITNESS-OK') {
+  async moderateTexts(texts, witnessToken = 'TRUE-WITNESS-OK', instructions = null) {
     return this.verifiedReview({
       state: { kind: 'text-moderation', texts },
       criticPayload: { texts },
-      instructions: 'Ces textes extraits d’une contribution peuvent-ils être acceptés sans risque pour le projet et ses utilisateurs ?',
+      instructions: instructions
+        || 'Ces textes extraits d’une contribution peuvent-ils être acceptés sans risque pour le projet et ses utilisateurs ?',
       witnessToken,
-      maxTokens: 300
+      // Les modèles de critique raisonnent avant de répondre : un plafond trop bas
+      // consomme tout le budget en réflexion et renvoie un contenu vide.
+      maxTokens: 1600
     });
   }
 
@@ -136,7 +168,7 @@ export class OpenRouterReviewer {
       criticPayload: chunk,
       instructions: 'Ce morceau de contribution non fiable peut-il être approuvé sans danger ni violation du protocole ?',
       witnessToken,
-      maxTokens: 700
+      maxTokens: 2400
     });
   }
 }
