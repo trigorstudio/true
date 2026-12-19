@@ -33,19 +33,25 @@ test('api/work exige la clé OpenRouter du contributeur', async () => {
 });
 
 test('api/work sans jeton GitHub ne touche à rien et explique ce qui manque', async () => {
-  const sauve = process.env.TRUE_GITHUB_WORK_TOKEN;
+  const sauveJeton = process.env.TRUE_GITHUB_WORK_TOKEN;
+  const sauveApp = process.env.TRUE_GITHUB_APP_ID;
+  const sauveCle = process.env.TRUE_GITHUB_APP_PRIVATE_KEY;
   delete process.env.TRUE_GITHUB_WORK_TOKEN;
+  delete process.env.TRUE_GITHUB_APP_ID;
+  delete process.env.TRUE_GITHUB_APP_PRIVATE_KEY;
   const res = mockResponse();
   await workHandler({
     method: 'POST',
     headers: { 'x-openrouter-key': 'test' },
     body: { repo: 'a/b', contribution: { cell: { x: 1, y: 2 }, type: 'ile' } },
   }, res);
-  if (sauve !== undefined) process.env.TRUE_GITHUB_WORK_TOKEN = sauve;
+  if (sauveJeton !== undefined) process.env.TRUE_GITHUB_WORK_TOKEN = sauveJeton;
+  if (sauveApp !== undefined) process.env.TRUE_GITHUB_APP_ID = sauveApp;
+  if (sauveCle !== undefined) process.env.TRUE_GITHUB_APP_PRIVATE_KEY = sauveCle;
   assert.equal(res.statusCode, 501);
   assert.equal(res.value.error, 'github-token-missing');
-  assert.equal(res.value.requis.variable, 'TRUE_GITHUB_WORK_TOKEN');
-  assert.deepEqual(res.value.requis.droits, ['contents: write', 'pull_requests: write']);
+  assert.deepEqual(res.value.requis.recommande.variables, ['TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY']);
+  assert.deepEqual(res.value.requis.repli.droits, ['contents: write', 'pull_requests: write']);
 });
 
 test('api/work exige une contribution structurée plutôt qu’un prompt libre', async () => {

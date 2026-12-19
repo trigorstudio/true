@@ -58,6 +58,22 @@ mais disparaît à la fermeture de l'onglet. Un contributeur qui le souhaite peu
 « Oublier la clé » efface les deux. La clé ne quitte jamais l'origine TRUE : elle est envoyée
 en en-tête `x-openrouter-key` au seul service de review, et le site hôte ne la voit pas.
 
+## Écriture sur GitHub : l'app installable
+
+TRUE écrit par défaut avec une **GitHub App installable** (`app.yml`) :
+
+1. créer l'app depuis `app.yml` (GitHub → Settings → Developer settings → GitHub Apps → *New GitHub App*, ou « Create from manifest ») ;
+2. l'**installer** sur le dépôt contributeur (ou sur tous) ;
+3. renseigner deux variables côté Vercel : `TRUE_GITHUB_APP_ID` et `TRUE_GITHUB_APP_PRIVATE_KEY` (la clé privée `.pem`, les `\n` échappés sont acceptés).
+
+TRUE signe alors un JWT RS256 (9 minutes), demande `GET /repos/{owner}/{repo}/installation`, échange
+contre un **jeton d'installation valable une heure**, et le met en cache par dépôt (renouvelé
+5 minutes avant expiration). Aucun jeton longue durée n'est stocké : la seule clé est celle de
+l'app, et elle ne sert qu'à signer. Un dépôt non installé est refusé avec un message explicite.
+
+Un jeton personnel restreint (`TRUE_GITHUB_WORK_TOKEN`) reste accepté comme **repli** quand
+l'app n'est pas configurée — utile pour un test rapide, à éviter en production.
+
 ## Interface principale
 
 ```js

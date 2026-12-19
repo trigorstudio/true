@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { reviewContribution } from '../src/index.js';
 import { ouvreEtFusionne } from '../src/workflow.js';
+import { jetonPour } from '../src/githubapp.js';
 
 function readBody(req) {
   if (req.body) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
@@ -28,11 +29,6 @@ function chargePolitique(nom = 'example') {
   return JSON.parse(readFileSync(new URL(`../policies/${nom}.json`, import.meta.url), 'utf8'));
 }
 
-// Le jeton qui écrit doit être restreint au dépôt cible, avec contents:write + pull_requests:write.
-function jetonGitHub() {
-  return process.env.TRUE_GITHUB_WORK_TOKEN || '';
-}
-
 export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-headers', 'content-type,x-openrouter-key');
@@ -56,19 +52,35 @@ export default async function handler(req, res) {
     return send(res, 400, { error: 'invalid-repo', message: 'Repo cible invalide.' });
   }
 
-  const jeton = jetonGitHub();
+  // Voie d'écriture : GitHub App installable si configurée, sinon jeton fixe restreint.
+  let authentification;
+  try {
+    authentification = await jetonPour(demande.repo);
+  } catch (error) {
+    return send(res, 502, {
+      error: 'github-app-failed',
+      message: `L’app GitHub n’a pas pu fournir de jeton : ${error.message}`,
+      verifier: ['installation de l’app sur ce dépôt', 'TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY'],
+    });
+  }
+  const jeton = authentification.jeton;
   if (!jeton) {
     return send(res, 501, {
       error: 'github-token-missing',
-      message: 'Le flux est écrit, mais aucun jeton GitHub n’est configuré côté serveur : '
-        + 'TRUE ne peut donc pas créer la branche ni la pull request.',
+      message: 'Aucune voie d’écriture GitHub n’est configurée : TRUE ne peut donc pas créer '
+        + 'la branche ni la pull request.',
       requis: {
-        variable: 'TRUE_GITHUB_WORK_TOKEN',
-        portee: 'jeton à privilèges limités, restreint au seul dépôt cible',
-        droits: ['contents: write', 'pull_requests: write'],
+        recommande: {
+          variables: ['TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY'],
+          quoi: 'GitHub App installée sur le dépôt cible (app.yml) : jetons d’installation d’une heure, aucun secret longue durée',
+        },
+        repli: {
+          variable: 'TRUE_GITHUB_WORK_TOKEN',
+          portee: 'jeton à privilèges limités, restreint au seul dépôt cible',
+          droits: ['contents: write', 'pull_requests: write'],
+        },
         ou: 'Vercel → projet true → Settings → Environment Variables → Production',
       },
-      note: 'Un jeton d’installation de GitHub App convient aussi : même variable, mêmes droits.',
     });
   }
 
@@ -115,6 +127,7 @@ export default async function handler(req, res) {
       fichier: resultat.fichier,
       fusionnee: resultat.fusionnee,
       motif: resultat.motif,
+      authentification: authentification.voie,
       message: resultat.fusionnee
         ? 'Contribution vérifiée par TRUE : pull request créée puis fusionnée.'
         : 'Contribution vérifiée : pull request créée, en attente de relecture humaine.',
