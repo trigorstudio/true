@@ -141,6 +141,10 @@ export function consigneFragment() {
     '- css : cible tes propres classes, animations @keyframes autorisées, pas de url(), ',
     '  pas de @import, pas de @font-face. Tu peux utiliser position:absolute et @keyframes ',
     '  pour faire traverser la carte à ton élément.',
+    '- Pour couvrir toute la carte : un élément racine en position:absolute; inset:0; ',
+    '  width:100%; height:100%. N’utilise PAS 100vw ni 100vh : ces unités débordent la carte ',
+    '  et créent des barres de défilement (le conteneur mesure quelques centaines de pixels, ',
+    '  pas la taille de l’écran).',
     '- 200 lignes maximum, lisible, commentaires courts bienvenus.',
     'Aucune autre clé, aucun texte autour du JSON.',
   ].join('\n');
