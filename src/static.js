@@ -10,7 +10,7 @@ export const CAPABILITY_PATTERNS = [
   ['external-links', /api\s*\.\s*openLink|window\s*\.\s*open\s*\(|location\s*\.\s*href\s*=/]
 ];
 
-import { sansEspacesDeNoms } from './sandbox.js';
+import { sansEspacesDeNoms, urlExterne } from './sandbox.js';
 
 export function languageOf(path, explicit) {
   if (explicit) return explicit.toLowerCase();
@@ -166,7 +166,7 @@ export function analyzeFile(file) {
     // Une contribution CSS/HTML peut dessiner, pas sortir du projet : on refuse tout ce qui
     // produit une requête réseau, exécute du script ou charge une ressource distante.
     const interdits = [
-      [/url\s*\(\s*['"]?\s*(?!data:)/i, 'external-links', 'URL externe (url()) dans le CSS'],
+
       [/@import/i, 'external-links', 'Import de feuille externe (@import)'],
       [/https?:\/\//i, 'network', 'Adresse http(s) dans le contenu'],
       [/<script/i, 'dynamic-code', 'Balise script dans le HTML'],
@@ -177,6 +177,7 @@ export function analyzeFile(file) {
     ];
     // un xmlns SVG est une URL par nature, pas une ressource distante
     const contenuTeste = sansEspacesDeNoms(content);
+    if (urlExterne(contenuTeste)) addCapability('external-links', 'URL externe (url()) dans le CSS', 0, 'high');
     for (const [motif, capacite, message] of interdits) {
       if (motif.test(contenuTeste)) addCapability(capacite, message, 0, 'high');
     }

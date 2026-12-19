@@ -99,3 +99,17 @@ test('le contexte du projet est présenté comme des données, pas comme une con
   assert.match(envoi, /"x":4/);
   assert.match(envoi, /Intention du contributeur : une plage/);
 });
+
+test('url(data:…) est toléré, une ressource externe est refusée', async () => {
+  const { valideFragment } = await import('../src/generateur.js');
+  const ok = valideFragment({
+    name: 'vagues',
+    html: '<div class="v"></div>',
+    css: ".v{background:url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>')}",
+  });
+  assert.equal(ok.name, 'vagues');
+  assert.throws(
+    () => valideFragment({ name: 'x', html: '<div></div>', css: '.x{background:url(https://exemple.com/a.png)}' }),
+    /ressource externe/,
+  );
+});

@@ -3,7 +3,7 @@
 // n'importe quelle contribution. Aucun menu déroulant côté interface : la seule contrainte
 // est le catalogue fermé, et c'est le validateur qui la fait respecter.
 
-import { sansEspacesDeNoms } from './sandbox.js';
+import { sansEspacesDeNoms, urlExterne } from './sandbox.js';
 
 const CHAT = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -168,10 +168,13 @@ export function valideFragment(brut) {
     [/<script/i, 'balise <script>'],
     [/\son[a-z]+\s*=/i, 'gestionnaire on… ='],
     [/https?:\/\//i, 'adresse http(s)'],
-    [/url\s*\(\s*['"]?\s*(?!data:)/i, 'url() vers une ressource externe (url(data:…) est toléré)'],
+
     [/@import/i, '@import'],
     [/javascript:/i, 'javascript:'],
   ];
+  if (urlExterne(htmlTeste) || urlExterne(cssTeste)) {
+    throw new Error('Interdit dans une contribution : url() vers une ressource externe (url(data:…) est toléré)');
+  }
   for (const [motif, quoi] of interdits) {
     if (motif.test(htmlTeste) || motif.test(cssTeste)) throw new Error(`Interdit dans une contribution : ${quoi}`);
   }
