@@ -12,6 +12,29 @@ main { max-width: 1060px; margin: auto; padding: 48px 20px; }
 h1 { font-size: clamp(2.4rem, 7vw, 5.5rem); line-height: .95; margin: .2em 0; }
 h2 { margin-bottom: .5rem; font-size: clamp(1.6rem, 3vw, 2.4rem); }
 h3 { margin-bottom: .45rem; }
+.title-true { color: #79ffe1; }
+.hero-subtitle {
+  max-width: 760px;
+  font-size: clamp(1.2rem, 2.6vw, 1.8rem);
+  line-height: 1.3;
+  font-weight: 650;
+  color: #cbd7ea;
+  margin: 1rem 0 0;
+}
+.manifesto {
+  max-width: 840px;
+  margin: 1rem 0 2.5rem;
+}
+.manifesto h3 {
+  color: #79ffe1;
+  font-size: 1.25rem;
+  margin-bottom: .8rem;
+}
+.manifesto p {
+  color: #d4deed;
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
 a { color: #9ecbff; }
 .lede { max-width: 720px; font-size: 1.15rem; line-height: 1.55; color: #cbd7ea; }
 

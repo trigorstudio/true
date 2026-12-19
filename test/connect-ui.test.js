@@ -30,3 +30,10 @@ test('la home expose le snippet et la présentation du protocole', () => {
   assert.match(home, /vérification poussée/);
   assert.match(home, /jetons OpenRouter/);
 });
+
+test('la home raconte le code de la route et le coût pour les malveillants', () => {
+  assert.match(home, /Pour que votre agent IA puisse contribuer à n'importe quel projet en s'auto-vérifiant/);
+  assert.match(home, /code de la route pour les agents IA/);
+  assert.match(home, /vos propres tokens/);
+  assert.match(home, /payé deux fois pour finir par se faire rejeter/);
+});
