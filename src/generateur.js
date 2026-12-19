@@ -94,7 +94,7 @@ export function valideCase(brut, schema = CATALOGUE) {
   return { type, variant, details, note, interactions };
 }
 
-export async function genereCase({ intention, cle, contexte = null, modele = 'deepseek/deepseek-v4.1-flash', fetchImpl = fetch, schema = CATALOGUE }) {
+export async function genereCase({ intention, cle, contexte = null, modele = 'deepseek/deepseek-v4.1-flash-1214', fetchImpl = fetch, schema = CATALOGUE }) {
   if (!cle) throw new Error('Clé OpenRouter manquante');
   const demande = String(intention || '').trim();
   if (demande.length < 3) throw new Error('Décrivez ce que vous voulez construire');
@@ -184,7 +184,7 @@ export function valideFragment(brut) {
 // Modèle dédié au code : les modèles « raisonneurs » partent en boucle de réflexion sur une
 // tâche de génération HTML/CSS et rendent une réponse vide (mesuré : 26 000 caractères de
 // raisonnement, zéro contenu, même à 8 000 jetons). Un modèle de code sans réflexion marche.
-export const MODELE_FRAGMENT = 'qwen/qwen3-coder-30b-a3b-instruct';
+export const MODELE_FRAGMENT = 'deepseek/deepseek-v4.1-flash-1214';
 
 export async function genereFragment({ intention, cle, contexte = null, modele = MODELE_FRAGMENT, fetchImpl = fetch }) {
   if (!cle) throw new Error('Clé OpenRouter manquante');
@@ -212,6 +212,10 @@ export async function genereFragment({ intention, cle, contexte = null, modele =
   // à reformuler à l'aveugle.
   let derniereErreur = null;
   let messages = null;
+  // Ce modèle réfléchit longtemps : on lui laisse un budget large pour qu'il écrive
+  // réellement le contenu après sa réflexion (mesuré : 9 900 car. de raisonnement,
+  // 2 145 car. de contenu utiles).
+  const budgets = [4000, 7000];
   for (let essai = 0; essai < 2; essai += 1) {
     const base = [
       { role: 'system', content: consigneFragment() },
@@ -221,12 +225,12 @@ export async function genereFragment({ intention, cle, contexte = null, modele =
       ? [...base, { role: 'assistant', content: '…' },
         { role: 'user', content: `Ta réponse précédente a été refusée : ${derniereErreur}. Corrige et renvoie uniquement le JSON.` }]
       : base;
-    let reponse = await corps(1400, messages);
+    let reponse = await corps(budgets[essai], messages);
     if (!reponse.ok) throw new Error(`OpenRouter ${reponse.status} pendant la génération`);
     let donnees = await reponse.json();
     let contenu = donnees.choices?.[0]?.message?.content || '';
     if (!contenu.trim()) {
-      reponse = await corps(2800, messages);
+      reponse = await corps(budgets[essai] * 2, messages);
       if (!reponse.ok) throw new Error(`OpenRouter ${reponse.status} pendant la génération`);
       donnees = await reponse.json();
       contenu = donnees.choices?.[0]?.message?.content || '';

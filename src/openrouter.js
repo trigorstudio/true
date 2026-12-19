@@ -29,7 +29,7 @@ export class OpenRouterReviewer {
   constructor({
     key,
     fetcher = fetch,
-    model = 'deepseek/deepseek-v4.1-flash',
+    model = 'deepseek/deepseek-v4.1-flash-1214',
     criticModel = null,
     decisionModel = null,
     approveThreshold = 0.8

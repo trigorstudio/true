@@ -108,6 +108,36 @@ export default async function handler(req, res) {
       ? contexte.base
       : `contributions/case-${contexte.cell?.x ?? 'x'}-${contexte.cell?.y ?? 'y'}`;
 
+    // ÉTAPE 1 — audit du prompt seul, avant d'écrire quoi que ce soit. Le texte de
+    // l'utilisateur est modéré avec sa clé ; un drapeau rouge arrête tout ici.
+    try {
+      const auditPrompt = await reviewContribution(
+        {
+          operation: 'add',
+          author: 'contributeur-web',
+          manifest: {
+            permissions: [],
+            files: [],
+            texts: [String(demande.intention).slice(0, 600)],
+            intent: String(demande.intention).slice(0, 600),
+          },
+        },
+        { policy: { ...chargePolitique(demande.policy || 'example'), greenLane: { ...chargePolitique(demande.policy || 'example').greenLane, maxFiles: 0, maxTotalLines: 0, maxTextBytes: 4096, languages: [] } }, openRouterKey: cle },
+      );
+      if (auditPrompt.decision !== 'approved') {
+        return send(res, 200, {
+          step: 'prompt-audit',
+          decision: auditPrompt.decision,
+          lane: auditPrompt.lane,
+          cost: auditPrompt.cost,
+          blockers: auditPrompt.blockers,
+          message: 'Le prompt a été refusé à l’audit : rien n’a été écrit, rien n’a été créé.',
+        });
+      }
+    } catch (error) {
+      return send(res, 400, { error: 'prompt-audit-failed', message: error.message, failClosed: true });
+    }
+
     let fragment;
     try {
       fragment = await genereFragment({ intention: demande.intention, cle, contexte });
@@ -139,7 +169,7 @@ export default async function handler(req, res) {
         permissions: ['draw'],
         files: fichiers.map((f) => f.path),
         texts: [fragment.name, meta.note],
-        model: 'deepseek/deepseek-v4.1-flash',
+        model: 'deepseek/deepseek-v4.1-flash-1214',
         intention: String(demande.intention).slice(0, 240),
       },
     };
@@ -188,7 +218,7 @@ export default async function handler(req, res) {
         permissions: ['draw'],
         files: [destination],
         texts: [cellule.note, ...cellule.interactions.filter((i) => i.text).map((i) => i.text)],
-        model: 'deepseek/deepseek-v4.1-flash',
+        model: 'deepseek/deepseek-v4.1-flash-1214',
         intention: String(demande.intention).slice(0, 240),
       },
     };

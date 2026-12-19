@@ -32,7 +32,7 @@ export async function reviewContribution(contribution, options = {}) {
   const reputation = { ...initialReputation(contribution.author?.id), ...(contribution.reputation || options.reputation || {}) };
   const witnessToken = policy.escalation?.witnessToken || 'TRUE-WITNESS-OK';
   const verificationModels = policy.escalation?.verificationModels;
-  const fallbackModel = chooseReviewer(policy.escalation?.reviewerModels || [], options.random) || 'deepseek/deepseek-v4.1-flash';
+  const fallbackModel = chooseReviewer(policy.escalation?.reviewerModels || [], options.random) || 'deepseek/deepseek-v4.1-flash-1214';
   const model = verificationModels ? `${verificationModels.decision} + ${verificationModels.critic}` : fallbackModel;
   const reviewer = options.reviewer || new OpenRouterReviewer({
     key: options.openRouterKey,
