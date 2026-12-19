@@ -173,8 +173,10 @@ export function analyzeFile(file) {
       [/expression\s*\(/i, 'dynamic-code', 'expression() CSS'],
       [/@font-face/i, 'external-links', 'Police externe (@font-face)'],
     ];
+    // un xmlns SVG est une URL par nature, pas une ressource distante
+    const contenuTeste = content.replace(/\sxmlns(:\w+)?\s*=\s*"[^"]*"/gi, '');
     for (const [motif, capacite, message] of interdits) {
-      if (motif.test(content)) addCapability(capacite, message, 0, 'high');
+      if (motif.test(contenuTeste)) addCapability(capacite, message, 0, 'high');
     }
   }
 

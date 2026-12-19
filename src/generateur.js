@@ -158,6 +158,11 @@ export function valideFragment(brut) {
   if (html.length < 5) throw new Error('Le HTML est vide');
   if (css.length < 5) throw new Error('Le CSS est vide');
   if ((html + css).length > 20000) throw new Error('Contribution trop lourde');
+  // Le xmlns d'un SVG inline contient une URL par nature : ce n'est pas une ressource
+  // distante, on le retire avant de chercher des adresses.
+  const sansXmlns = (texte) => String(texte).replace(/\sxmlns(:\w+)?\s*=\s*"[^"]*"/gi, '');
+  const htmlTeste = sansXmlns(html);
+  const cssTeste = sansXmlns(css);
   const interdits = [
     [/<script/i, 'balise <script>'],
     [/\son[a-z]+\s*=/i, 'gestionnaire on… ='],
@@ -167,7 +172,7 @@ export function valideFragment(brut) {
     [/javascript:/i, 'javascript:'],
   ];
   for (const [motif, quoi] of interdits) {
-    if (motif.test(html) || motif.test(css)) throw new Error(`Interdit dans une contribution : ${quoi}`);
+    if (motif.test(htmlTeste) || motif.test(cssTeste)) throw new Error(`Interdit dans une contribution : ${quoi}`);
   }
   return { name, html, css };
 }
