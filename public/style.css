@@ -154,6 +154,8 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
 }
 .key-row { display: flex; gap: .5rem; }
 .key-row input { flex: 1; margin: 0; }
+.cell-row { display: grid; grid-template-columns: 72px 72px 1fr 1fr; gap: .5rem; margin-bottom: .2rem; }
+.cell-row input, .cell-row select { margin: 0; width: 100%; }
 .secure-key-box {
   width: 100%;
   border: 1px solid #2f7d65;

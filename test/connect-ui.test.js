@@ -52,3 +52,19 @@ test('la clé OpenRouter survit au rechargement dans la session web de l’utili
   assert.match(connectPageScript, /Se souvenir de la clé sur ce navigateur/);
   assert.match(connectPageScript, /sk-or-/, 'la clé est validée avant enregistrement');
 });
+
+test('la fenêtre Work envoie une contribution structurée, pas un prompt libre', () => {
+  assert.match(connectPage, /id="cell-x"/);
+  assert.match(connectPage, /id="cell-y"/);
+  assert.match(connectPage, /id="cell-type"/);
+  assert.match(connectPageScript, /contribution\s*=\s*\{/);
+  assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', contribution \}\)/);
+  assert.match(connectPageScript, /permissions: \['write:contributions'\]/);
+});
+
+test('le manifeste de GitHub App demande les droits d’écriture nécessaires aux PR', () => {
+  const manifeste = readFileSync(new URL('../app.yml', import.meta.url), 'utf8');
+  assert.match(manifeste, /contents: write/);
+  assert.match(manifeste, /pull_requests: write/);
+  assert.match(manifeste, /true-lemon\.vercel\.app/);
+});

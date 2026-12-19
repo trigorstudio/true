@@ -32,12 +32,35 @@ test('api/work exige la clé OpenRouter du contributeur', async () => {
   assert.equal(res.value.error, 'missing-openrouter-key');
 });
 
-test('api/work refuse encore toute modification directe du repo', async () => {
+test('api/work sans jeton GitHub ne touche à rien et explique ce qui manque', async () => {
+  const sauve = process.env.TRUE_GITHUB_WORK_TOKEN;
+  delete process.env.TRUE_GITHUB_WORK_TOKEN;
   const res = mockResponse();
-  await workHandler({ method: 'POST', headers: { 'x-openrouter-key': 'test' }, body: { repo: 'a/b', prompt: 'ajoute x' } }, res);
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': 'test' },
+    body: { repo: 'a/b', contribution: { cell: { x: 1, y: 2 }, type: 'ile' } },
+  }, res);
+  if (sauve !== undefined) process.env.TRUE_GITHUB_WORK_TOKEN = sauve;
   assert.equal(res.statusCode, 501);
-  assert.equal(res.value.error, 'github-oauth-not-connected');
-  assert.ok(res.value.next.includes('open-pull-request'));
+  assert.equal(res.value.error, 'github-token-missing');
+  assert.equal(res.value.requis.variable, 'TRUE_GITHUB_WORK_TOKEN');
+  assert.deepEqual(res.value.requis.droits, ['contents: write', 'pull_requests: write']);
+});
+
+test('api/work exige une contribution structurée plutôt qu’un prompt libre', async () => {
+  const sauve = process.env.TRUE_GITHUB_WORK_TOKEN;
+  process.env.TRUE_GITHUB_WORK_TOKEN = 'jeton-de-test';
+  const res = mockResponse();
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': 'test' },
+    body: { repo: 'a/b', prompt: 'ajoute une île' },
+  }, res);
+  if (sauve === undefined) delete process.env.TRUE_GITHUB_WORK_TOKEN;
+  else process.env.TRUE_GITHUB_WORK_TOKEN = sauve;
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.value.error, 'contribution-manquante');
 });
 
 test('api/work répond au préflight CORS', async () => {

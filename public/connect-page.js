@@ -138,19 +138,49 @@
     const prompt = promptElement.value.trim();
     setStatus('');
     if (!openRouterKey) return setStatus('Ajoutez d’abord votre clé OpenRouter.', 'error');
-    if (!prompt) return setStatus('Écrivez un prompt pour votre agent.', 'error');
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return setStatus('Le repo cible n’est pas configuré. Remplacez VOTRE_COMPTE/VOTRE_REPO dans le snippet.', 'error');
 
+    const x = Number.parseInt(document.getElementById('cell-x').value, 10);
+    const y = Number.parseInt(document.getElementById('cell-y').value, 10);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) {
+      return setStatus('Indiquez la case visée : ses coordonnées x et y.', 'error');
+    }
+    if (!prompt) return setStatus('Dites en une phrase ce que vous ajoutez.', 'error');
+
+    const variante = document.getElementById('cell-variant').value;
+    const contribution = {
+      cell: { x, y },
+      type: document.getElementById('cell-type').value,
+      note: prompt.slice(0, 240),
+      interactions: [{ on: 'click', do: 'openPanel', text: prompt.slice(0, 240) }],
+      author: 'contributeur-web',
+      manifest: {
+        adds: `une case ${document.getElementById('cell-type').value} en (${x}, ${y})`,
+        permissions: ['write:contributions'],
+        files: [`contributions/${x},${y}.json`],
+        texts: [prompt.slice(0, 240)],
+        model: 'non précisé (formulaire web)'
+      },
+      policy: 'example'
+    };
+    if (variante) contribution.variant = variante;
+
     workButton.disabled = true;
-    setStatus('Préparation de la demande…');
+    setStatus('Vérification TRUE puis création de la pull request…');
     try {
       const response = await fetch('/api/work', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
-        body: JSON.stringify({ repo, prompt, protocol: 'TRUE/0.1' })
+        body: JSON.stringify({ repo, protocol: 'TRUE/0.1', contribution })
       });
       const result = await response.json().catch(() => ({}));
-      setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
+      if (result.pullRequest) {
+        const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
+        setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
+          + `${result.pullRequest.url}`, response.ok ? 'ok' : 'error');
+      } else {
+        setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
+      }
     } catch (error) {
       setStatus(error.message, 'error');
     } finally {
