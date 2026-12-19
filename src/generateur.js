@@ -3,6 +3,8 @@
 // n'importe quelle contribution. Aucun menu déroulant côté interface : la seule contrainte
 // est le catalogue fermé, et c'est le validateur qui la fait respecter.
 
+import { sansEspacesDeNoms } from './sandbox.js';
+
 const CHAT = 'https://openrouter.ai/api/v1/chat/completions';
 
 // Catalogue réellement supporté par le rendu du monde. Une valeur hors catalogue est refusée
@@ -160,9 +162,8 @@ export function valideFragment(brut) {
   if ((html + css).length > 20000) throw new Error('Contribution trop lourde');
   // Le xmlns d'un SVG inline contient une URL par nature : ce n'est pas une ressource
   // distante, on le retire avant de chercher des adresses.
-  const sansXmlns = (texte) => String(texte).replace(/\sxmlns(:\w+)?\s*=\s*"[^"]*"/gi, '');
-  const htmlTeste = sansXmlns(html);
-  const cssTeste = sansXmlns(css);
+  const htmlTeste = sansEspacesDeNoms(html);
+  const cssTeste = sansEspacesDeNoms(css);
   const interdits = [
     [/<script/i, 'balise <script>'],
     [/\son[a-z]+\s*=/i, 'gestionnaire on… ='],

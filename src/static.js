@@ -10,6 +10,8 @@ export const CAPABILITY_PATTERNS = [
   ['external-links', /api\s*\.\s*openLink|window\s*\.\s*open\s*\(|location\s*\.\s*href\s*=/]
 ];
 
+import { sansEspacesDeNoms } from './sandbox.js';
+
 export function languageOf(path, explicit) {
   if (explicit) return explicit.toLowerCase();
   if (/\.(mjs|cjs|js|jsx)$/i.test(path)) return 'javascript';
@@ -174,7 +176,7 @@ export function analyzeFile(file) {
       [/@font-face/i, 'external-links', 'Police externe (@font-face)'],
     ];
     // un xmlns SVG est une URL par nature, pas une ressource distante
-    const contenuTeste = content.replace(/\sxmlns(:\w+)?\s*=\s*"[^"]*"/gi, '');
+    const contenuTeste = sansEspacesDeNoms(content);
     for (const [motif, capacite, message] of interdits) {
       if (motif.test(contenuTeste)) addCapability(capacite, message, 0, 'high');
     }
