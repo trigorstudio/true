@@ -147,7 +147,8 @@ export function consigneFragment() {
     '  width:100%; height:100%. N’utilise PAS 100vw ni 100vh : ces unités débordent la carte ',
     '  et créent des barres de défilement (le conteneur mesure quelques centaines de pixels, ',
     '  pas la taille de l’écran).',
-    '- 200 lignes maximum, lisible, commentaires courts bienvenus.',
+    '- 150 lignes maximum : reste bref, commentaires courts bienvenus. Au-delà de 400 ',
+    '  lignes le contrôle automatique refuse la contribution.',
     'Aucune autre clé, aucun texte autour du JSON.',
   ].join('\n');
 }

@@ -4,8 +4,8 @@
   "note": "Projet où une contribution est du HTML/CSS libre (dessin), jamais du script. La voie verte accepte donc ces deux langages, sous interdiction de réseau, d'URL externe et de script.",
   "greenLane": {
     "maxFiles": 3,
-    "maxTotalLines": 220,
-    "maxFileLines": 200,
+    "maxTotalLines": 600,
+    "maxFileLines": 400,
     "maxTextBytes": 4096,
     "languages": [
       "css",
