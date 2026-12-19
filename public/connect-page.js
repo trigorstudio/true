@@ -1,7 +1,50 @@
 (() => {
   const params = new URLSearchParams(window.location.search);
   const repo = params.get('repo') || '';
-  let openRouterKey = '';
+
+  // --- persistance de la clé -------------------------------------------------
+  // Par défaut : sessionStorage, c'est-à-dire la session web de l'utilisateur
+  // (effacée à la fermeture de l'onglet, conservée sur un simple rechargement).
+  // Ensuite seulement, s'il le demande explicitement, dans localStorage pour ce navigateur.
+  const CLE_SESSION = 'true.openrouter.session';
+  const CLE_PERSIST = 'true.openrouter.persist';
+
+  function lireStockage() {
+    try {
+      const enSession = window.sessionStorage.getItem(CLE_SESSION);
+      if (enSession) return { cle: enSession, origine: 'session' };
+      const persistante = window.localStorage.getItem(CLE_PERSIST);
+      if (persistante) return { cle: persistante, origine: 'navigateur' };
+    } catch (error) {
+      // stockage refusé (navigation privée stricte) : on continue sans persistance
+    }
+    return { cle: '', origine: '' };
+  }
+
+  const restauree = lireStockage();
+  let openRouterKey = restauree.cle || '';
+  let origine = restauree.origine;
+  let memoriser = origine === 'navigateur';
+
+  function ecrireStockage(cle) {
+    try {
+      if (cle) window.sessionStorage.setItem(CLE_SESSION, cle);
+      else window.sessionStorage.removeItem(CLE_SESSION);
+    } catch (error) { /* stockage indisponible */ }
+    try {
+      if (cle && memoriser) window.localStorage.setItem(CLE_PERSIST, cle);
+      else window.localStorage.removeItem(CLE_PERSIST);
+    } catch (error) { /* stockage indisponible */ }
+  }
+
+  function oublier() {
+    openRouterKey = '';
+    origine = '';
+    memoriser = false;
+    ecrireStockage('');
+    renderKeyZone(true);
+    setStatus('Clé effacée de ce navigateur.', '');
+  }
 
   const lockIcon = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2" stroke="#79ffe1" stroke-width="2"/><rect x="5" y="10" width="14" height="10" rx="2" fill="#173f34" stroke="#79ffe1" stroke-width="1.5"/><path d="M12 14v2" stroke="#bfffe9" stroke-width="2" stroke-linecap="round"/></svg>';
   const repoElement = document.getElementById('repo');
@@ -12,15 +55,29 @@
 
   repoElement.textContent = repo || 'repo non configuré';
 
+  const LIBELLE_ORIGINE = {
+    session: 'Clé conservée pour cette session — vous n’avez pas à la ressaisir.',
+    navigateur: 'Clé mémorisée sur ce navigateur.',
+  };
+
   function renderKeyZone(editing = false) {
     keyZone.textContent = '';
     if (openRouterKey && !editing) {
       const box = document.createElement('button');
       box.type = 'button';
       box.className = 'secure-key-box';
-      box.innerHTML = `${lockIcon}<span><strong>OpenRouter key secured</strong><br><small>Cliquer pour modifier la clé</small></span>`;
+      box.innerHTML = `${lockIcon}<span><strong>OpenRouter key secured</strong><br>`
+        + `<small>Cliquer pour modifier la clé</small>`
+        + `${origine ? `<br><small class="key-origin">${LIBELLE_ORIGINE[origine] || ''}</small>` : ''}</span>`;
       box.addEventListener('click', () => renderKeyZone(true));
       keyZone.append(box);
+
+      const oublierBouton = document.createElement('button');
+      oublierBouton.type = 'button';
+      oublierBouton.className = 'forget-key';
+      oublierBouton.textContent = 'Oublier la clé';
+      oublierBouton.addEventListener('click', oublier);
+      keyZone.append(oublierBouton);
       return;
     }
 
@@ -35,14 +92,40 @@
     const save = document.createElement('button');
     save.type = 'button';
     save.textContent = 'Secure';
+
+    const options = document.createElement('label');
+    options.className = 'key-options';
+    const case1 = document.createElement('input');
+    case1.type = 'checkbox';
+    case1.id = 'remember-key';
+    case1.checked = memoriser;
+    case1.addEventListener('change', () => { memoriser = case1.checked; });
+    options.append(case1, document.createTextNode(' Se souvenir de la clé sur ce navigateur'));
+
+    const aide = document.createElement('small');
+    aide.className = 'key-help';
+    aide.textContent = 'Par défaut la clé ne vit que dans cette session : elle disparaît quand '
+      + 'vous fermez l’onglet. Elle reste sur true, jamais transmise au site qui affiche le bouton.';
+
     const saveKey = () => {
-      openRouterKey = input.value.trim();
-      if (openRouterKey) renderKeyZone();
+      const valeur = input.value.trim();
+      if (!valeur) return setStatus('Clé vide : rien à enregistrer.', 'error');
+      if (!/^sk-or-[A-Za-z0-9_-]{8,}$/.test(valeur)) {
+        return setStatus('Cette clé ne ressemble pas à une clé OpenRouter (elle commence par sk-or-).', 'error');
+      }
+      openRouterKey = valeur;
+      origine = memoriser ? 'navigateur' : 'session';
+      ecrireStockage(valeur);
+      setStatus(memoriser
+        ? 'Clé enregistrée pour cette session et mémorisée sur ce navigateur.'
+        : 'Clé enregistrée dans votre session.', 'ok');
+      renderKeyZone();
     };
+
     save.addEventListener('click', saveKey);
     input.addEventListener('keydown', (event) => { if (event.key === 'Enter') saveKey(); });
     row.append(input, save);
-    keyZone.append(row);
+    keyZone.append(row, options, aide);
     input.focus();
   }
 
@@ -77,4 +160,9 @@
 
   workButton.addEventListener('click', work);
   renderKeyZone();
+  if (openRouterKey) {
+    setStatus(origine === 'navigateur'
+      ? 'Clé retrouvée : mémorisée sur ce navigateur.'
+      : 'Clé retrouvée dans votre session.', 'ok');
+  }
 })();

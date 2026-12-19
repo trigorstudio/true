@@ -42,3 +42,13 @@ test('la home raconte le code de la route et le coût pour les malveillants', ()
   assert.match(home, /green flag/);
   assert.match(home, /leaderboard/);
 });
+
+test('la clé OpenRouter survit au rechargement dans la session web de l’utilisateur', () => {
+  assert.match(connectPageScript, /sessionStorage\.setItem\(CLE_SESSION/);
+  assert.match(connectPageScript, /sessionStorage\.getItem\(CLE_SESSION\)/);
+  assert.match(connectPageScript, /const CLE_SESSION = 'true\.openrouter\.session'/);
+  assert.match(connectPageScript, /localStorage\.setItem\(CLE_PERSIST/, 'persistance longue seulement en opt-in');
+  assert.match(connectPageScript, /Oublier la clé/, 'l’utilisateur doit pouvoir effacer sa clé');
+  assert.match(connectPageScript, /Se souvenir de la clé sur ce navigateur/);
+  assert.match(connectPageScript, /sk-or-/, 'la clé est validée avant enregistrement');
+});

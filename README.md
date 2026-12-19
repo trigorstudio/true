@@ -43,7 +43,20 @@ Un projet peut exposer le bouton avec ce snippet :
 <true-connect repo="VOTRE_COMPTE/VOTRE_REPO"></true-connect>
 ```
 
-Le bouton ouvre une vraie fenêtre hébergée par TRUE. Ce choix est important : le site qui intègre le bouton ne peut pas lire la clé OpenRouter saisie dans cette fenêtre. À terme, `Work` devra demander une autorisation GitHub explicite puis créer une branche et une pull request relue par TRUE ; il ne doit pas modifier directement le repo en invisible.
+Le bouton ouvre une vraie fenêtre hébergée par TRUE. Ce choix est important : le site qui
+intègre le bouton ne peut pas lire la clé OpenRouter saisie dans cette fenêtre. À terme, `Work`
+devra demander une autorisation GitHub explicite puis créer une branche et une pull request
+relue par TRUE ; il ne doit pas modifier directement le repo en invisible.
+
+### Où vit la clé OpenRouter
+
+La clé est enregistrée dans la **session web du navigateur** de l'utilisateur
+(`sessionStorage`, clé `true.openrouter.session`) : elle survit à un rechargement de la page,
+mais disparaît à la fermeture de l'onglet. Un contributeur qui le souhaite peut cocher
+« Se souvenir de la clé sur ce navigateur » pour la conserver dans `localStorage`
+(`true.openrouter.persist`) : c'est un choix explicite, jamais le défaut. Un bouton
+« Oublier la clé » efface les deux. La clé ne quitte jamais l'origine TRUE : elle est envoyée
+en en-tête `x-openrouter-key` au seul service de review, et le site hôte ne la voit pas.
 
 ## Interface principale
 
