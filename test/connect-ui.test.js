@@ -55,13 +55,13 @@ test('la clé OpenRouter survit au rechargement dans la session web de l’utili
   assert.match(connectPageScript, /sk-or-/, 'la clé est validée avant enregistrement');
 });
 
-test('la fenêtre Work laisse l’utilisateur libre : coordonnées, intention, aucun menu imposé', () => {
-  assert.match(connectPage, /id="cell-x"/);
-  assert.match(connectPage, /id="cell-y"/);
-  assert.equal(/<select/.test(connectPage), false, 'aucun menu déroulant dans le formulaire');
+test('la fenêtre Work est générique : aucun champ de projet, seulement la clé et le prompt', () => {
+  assert.equal(/<input[^>]*id="cell-/.test(connectPage), false, 'aucun champ propre à un projet');
+  assert.equal(/<select/.test(connectPage), false, 'aucun menu déroulant');
+  assert.match(connectPage, /id="ctx-zone"/, 'le contexte du projet est affiché s’il est fourni');
   assert.match(connectPage, /Ce que vous voulez construire/);
-  assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', cell: \{ x, y \}, intention,/);
-  assert.match(connectPageScript, /api\/cell\?repo=/, 'l’état de la case est affiché en lecture seule');
+  assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', intention, context: contexte,/);
+  assert.match(connectEmbed, /getAttribute\('context'\)/, 'le site hôte passe ses données en paramètre');
 });
 
 test('le manifeste de GitHub App demande les droits d’écriture nécessaires aux PR', () => {

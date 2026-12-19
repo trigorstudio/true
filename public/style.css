@@ -161,10 +161,12 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
 }
 .key-row { display: flex; gap: .5rem; }
 .key-row input { flex: 1; margin: 0; }
-.cell-row { display: grid; grid-template-columns: 84px 84px; gap: .5rem; margin-bottom: .2rem; }
-.cell-state { min-height: 1.2rem; margin: .45rem 0 0; font-size: .85rem; color: #9aa7bd; line-height: 1.4; }
-.cell-state.libre { color: #79ffe1; }
-.cell-state.occupee { color: #ffbd7a; }
+.ctx-zone { margin: .3rem 0 .8rem; }
+.ctx-title { margin: 0 0 .4rem; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: #7f93a8; }
+.ctx-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ctx-chips span { border: 1px solid #24435a; background: #0d1f2c; color: #c8d4ea; font-size: .82rem; padding: .22rem .5rem; border-radius: 5px; }
+.ctx-chips b { color: #79ffe1; font-weight: 700; margin-right: .25rem; }
+.ctx-state { min-height: 1.1rem; margin: .2rem 0 .5rem; font-size: .82rem; color: #9aa7bd; line-height: 1.4; }
 .cell-row input, .cell-row select { margin: 0; width: 100%; }
 .secure-key-box {
   width: 100%;

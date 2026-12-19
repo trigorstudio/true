@@ -16,15 +16,11 @@
   <label class="field-label" for="openrouter-key">Clé OpenRouter</label>
   <div id="key-zone"></div>
 
-  <label class="field-label">Case visée</label>
-  <div class="cell-row" id="cell-zone">
-    <input id="cell-x" type="number" min="0" placeholder="x" aria-label="colonne">
-    <input id="cell-y" type="number" min="0" placeholder="y" aria-label="ligne">
-  </div>
-  <p id="cell-state" class="cell-state" aria-live="polite"></p>
+  <div id="ctx-zone" class="ctx-zone" hidden></div>
+  <p id="ctx-state" class="ctx-state" aria-live="polite"></p>
 
   <label class="field-label" for="prompt">Ce que vous voulez construire</label>
-  <textarea id="prompt" placeholder="Décrivez librement : un phare sur un rocher qui clignote la nuit, une plage avec trois palmiers, une épave à moitié engloutie…"></textarea>
+  <textarea id="prompt" placeholder="Décrivez librement ce que vous voulez apporter au projet…"></textarea>
 
   <div class="connect-actions">
     <button id="work" class="work-button" type="button">Work</button>

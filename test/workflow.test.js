@@ -88,14 +88,14 @@ test('une contribution en escalade ouvre la PR sans la fusionner', async () => {
   assert.equal(journal.some((l) => l.includes('/merge')), false);
 });
 
-test('une case déjà occupée est refusée : on ajoute, on ne supprime pas', async () => {
+test('un fichier déjà présent est refusé : on ajoute, on ne supprime pas', async () => {
   const { fetchImpl } = fauxGitHub({ caseOccupee: true });
   await assert.rejects(
     () => ouvreEtFusionne({
       repo: 'trigorstudio/publictest_true', contribution, verdict: verdictVert,
       token: 'jeton-de-test', fetchImpl,
     }),
-    /déjà occupée/,
+    /existe déjà/,
   );
 });
 

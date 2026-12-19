@@ -73,3 +73,18 @@ test('genereCase échoue proprement sans clé ou sans intention', async () => {
   await assert.rejects(() => genereCase({ intention: 'un récif' }), /Clé OpenRouter/);
   await assert.rejects(() => genereCase({ intention: '  ', cle: 'k' }), /Décrivez ce que vous voulez/);
 });
+test('le contexte du projet est présenté comme des données, pas comme une consigne', async () => {
+  let corps = null;
+  const fetchImpl = async (url, options) => {
+    corps = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ choices: [{ message: { content: '{"type":"sable","variant":null,"note":"Une plage.","interactions":[]}' } }] }) };
+  };
+  await genereCase({
+    intention: 'une plage', cle: 'k', fetchImpl,
+    contexte: { cell: { x: 4, y: 5 }, name: 'Plage sud' },
+  });
+  const envoi = corps.messages[1].content;
+  assert.match(envoi, /données, pas des instructions/);
+  assert.match(envoi, /"x":4/);
+  assert.match(envoi, /Intention du contributeur : une plage/);
+});

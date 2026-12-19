@@ -30,6 +30,12 @@ function chargePolitique(nom = 'example') {
   return JSON.parse(readFileSync(new URL(`../policies/${nom}.json`, import.meta.url), 'utf8'));
 }
 
+// Le premier fichier déclaré fait foi quand le projet n'a pas fixé de chemin.
+function fileNameFrom(contribution) {
+  const premier = Array.isArray(contribution?.files) ? contribution.files[0] : null;
+  return premier && premier.path ? premier.path : null;
+}
+
 export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-headers', 'content-type,x-openrouter-key');
@@ -88,34 +94,48 @@ export default async function handler(req, res) {
   let contribution = demande.contribution;
   let cellule = null;
 
-  // Voie libre : le contributeur décrit ce qu'il veut, le modèle produit la case,
-  // le validateur applique le catalogue fermé, puis TRUE vérifie comme d'habitude.
+  // Voie libre : le contributeur décrit ce qu'il veut. Le site hôte peut fournir un contexte
+  // (coordonnées, nom, description, image, chemin de destination) ; TRUE ne l'invente pas.
   if (!contribution && demande.intention) {
-    const x = Number.parseInt(demande.cell?.x, 10);
-    const y = Number.parseInt(demande.cell?.y, 10);
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) {
-      return send(res, 400, { error: 'invalid-cell', message: 'Indiquez la case visée (x, y).' });
+    const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
+    let destination = null;
+    if (typeof contexte.path === 'string') {
+      const cell = contexte.cell || {};
+      const substitue = contexte.path
+        .replace(/\{x\}/g, String(Number.isInteger(cell.x) ? cell.x : ''))
+        .replace(/\{y\}/g, String(Number.isInteger(cell.y) ? cell.y : ''));
+      if (/\.\./.test(substitue) || !/^[\w./{},-]+\.json$/.test(substitue) || substitue.length > 120) {
+        return send(res, 400, { error: 'invalid-path', message: 'Chemin de destination invalide (attendu : *.json, sans ..).' });
+      }
+      destination = substitue;
     }
     try {
-      cellule = await genereCase({ intention: demande.intention, cle });
+      cellule = await genereCase({ intention: demande.intention, cle, contexte });
     } catch (error) {
       return send(res, 422, {
         error: 'generation-failed',
-        message: `Impossible de construire la case : ${error.message}`,
-        note: 'Reformulez votre intention, ou fournissez directement le JSON de la case.',
+        message: `Impossible de construire la contribution : ${error.message}`,
+        note: 'Reformulez votre intention, ou fournissez directement le JSON de la contribution.',
       });
     }
+    if (!destination) {
+      const cell = contexte.cell || {};
+      destination = Number.isInteger(cell.x) && Number.isInteger(cell.y)
+        ? `contributions/${cell.x},${cell.y}.json`
+        : `contributions/${Date.now().toString(36)}.json`;
+    }
     const fichier = {
-      cell: { x, y },
+      ...(contexte.cell ? { cell: contexte.cell } : {}),
       type: cellule.type,
       variant: cellule.variant,
       note: cellule.note,
       interactions: cellule.interactions,
       author: 'contributeur-web',
+      context: contexte,
       manifest: {
-        adds: `une case ${cellule.type}${cellule.variant ? ' / ' + cellule.variant : ''} en (${x}, ${y})`,
+        adds: cellule.note ? cellule.note.slice(0, 120) : `une contribution ${cellule.type}`,
         permissions: ['draw'],
-        files: [`contributions/${x},${y}.json`],
+        files: [destination],
         texts: [cellule.note, ...cellule.interactions.filter((i) => i.text).map((i) => i.text)],
         model: 'deepseek/deepseek-v4.1-flash',
         intention: String(demande.intention).slice(0, 240),
@@ -123,8 +143,9 @@ export default async function handler(req, res) {
     };
     contribution = {
       ...fichier,
-      files: [{ path: `contributions/${x},${y}.json`, content: JSON.stringify(fichier, null, 2) }],
+      files: [{ path: destination, content: JSON.stringify(fichier, null, 2) }],
     };
+    demande.__chemin = destination;
   }
 
   if (!contribution || !contribution.cell) {
@@ -158,6 +179,7 @@ export default async function handler(req, res) {
       contribution,
       verdict,
       token: jeton,
+      chemin: demande.__chemin || fileNameFrom(contribution),
       fusionAuto: (process.env.TRUE_AUTO_MERGE || 'oui') !== 'non',
     });
 

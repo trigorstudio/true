@@ -48,13 +48,14 @@ export function messageDeCommit(contribution, verdict) {
 
 // Ouvre la pull request et la fusionne si le verdict est favorable et la voie verte.
 export async function ouvreEtFusionne({
-  repo, contribution, verdict, token, fetchImpl = fetch, fusionAuto = true,
+  repo, contribution, verdict, token, fetchImpl = fetch, fusionAuto = true, chemin = null,
 }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '')) throw new Error('Dépôt cible invalide');
   if (!token) throw new Error('Jeton GitHub absent');
 
   const [proprietaire, nom] = repo.split('/');
-  const chemin = cheminContribution(contribution.cell);
+  // Le projet décide où va le fichier ; sinon on retombe sur la convention des cases.
+  const destination = chemin || cheminContribution(contribution.cell);
 
   // 1) branche de base et son sommet
   const infos = await appel(token, `/repos/${proprietaire}/${nom}`, {}, fetchImpl);
@@ -74,15 +75,15 @@ export async function ouvreEtFusionne({
   const commit = messageDeCommit(contribution, verdict);
   let shaExistant = null;
   try {
-    const existant = await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(chemin)}?ref=${base}`, {}, fetchImpl);
+    const existant = await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(destination)}?ref=${base}`, {}, fetchImpl);
     shaExistant = existant.sha || null;
   } catch (erreur) {
     if (erreur.status !== 404) throw erreur;   // 404 = la case est libre, c'est normal
   }
   if (shaExistant) {
-    throw new Error(`La case (${contribution.cell.x}, ${contribution.cell.y}) est déjà occupée : on ajoute, on ne supprime pas.`);
+    throw new Error(`Le fichier ${destination} existe déjà : on ajoute, on ne supprime pas.`);
   }
-  await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(chemin)}`, {
+  await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(destination)}`, {
     method: 'PUT',
     body: JSON.stringify({ message: `${commit.tete}\n\n${commit.corps}`, content: contenu, branch: branche }),
   }, fetchImpl);
@@ -99,7 +100,7 @@ export async function ouvreEtFusionne({
         '',
         commitmentTexte(verdict),
         '',
-        `Fichier : \`${chemin}\``,
+        `Fichier : \`${destination}\``,
       ].join('\n'),
     }),
   }, fetchImpl);
@@ -119,7 +120,7 @@ export async function ouvreEtFusionne({
 
   return {
     branche,
-    fichier: chemin,
+    fichier: destination,
     pullRequest: { numero: demande.number, url: demande.html_url },
     fusionnee: Boolean(fusion && fusion.merged),
     motif: peutFusionner ? null : 'verdict non favorable ou voie escalade : relecture humaine requise',
