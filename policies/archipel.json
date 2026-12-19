@@ -1,0 +1,25 @@
+{
+  "name": "archipel",
+  "version": 1,
+  "note": "Politique des projets où une contribution est une DONNÉE déclarative (JSON), pas du code. Le renderer appartient au projet ; le contributeur ne fournit que des valeurs dans un catalogue fermé.",
+  "greenLane": {
+    "maxFiles": 1,
+    "maxTotalLines": 80,
+    "maxFileLines": 80,
+    "maxTextBytes": 2048,
+    "languages": ["json"],
+    "allowedPermissions": ["draw", "speak"],
+    "forbiddenCapabilities": ["network", "secrets", "filesystem", "process-control", "storage", "dynamic-code", "external-links"]
+  },
+  "escalation": {
+    "doubt": "reject",
+    "maliciousCostMultiplier": 2,
+    "reviewerModels": ["deepseek/deepseek-v4.1-flash"],
+    "witnessToken": "TRUE-WITNESS-OK",
+    "verificationModels": {
+      "decision": "~google/gemini-decision-latest",
+      "critic": "deepseek/deepseek-v4.1-flash"
+    },
+    "approveThreshold": 0.8
+  }
+}
