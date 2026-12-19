@@ -30,6 +30,16 @@ function chargePolitique(nom = 'example') {
   return JSON.parse(readFileSync(new URL(`../policies/${nom}.json`, import.meta.url), 'utf8'));
 }
 
+// Nom de fichier lisible : minuscules, accents retirés, tirets.
+function slugifie(texte) {
+  return String(texte || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+}
+
 // Le premier fichier déclaré fait foi quand le projet n'a pas fixé de chemin.
 function fileNameFrom(contribution) {
   const premier = Array.isArray(contribution?.files) ? contribution.files[0] : null;
@@ -104,9 +114,11 @@ export default async function handler(req, res) {
 
   if (!contribution && demande.intention && modeFragment) {
     const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
-    const base = typeof contexte.base === 'string' && /^[\w./-]+$/.test(contexte.base) && !/\.\./.test(contexte.base)
-      ? contexte.base
-      : `contributions/case-${contexte.cell?.x ?? 'x'}-${contexte.cell?.y ?? 'y'}`;
+    // Nom de fichier : le projet peut l'imposer (contexte.base), sinon on le tire du nom de
+    // la contribution avec un suffixe court — sans ça, deux contributions sans contexte
+    // tombaient sur le même fichier et la seconde était refusée (« existe déjà »).
+    const baseImpose = typeof contexte.base === 'string' && /^[\w./-]+$/.test(contexte.base) && !/\.\./.test(contexte.base);
+    const base = baseImpose ? contexte.base : null;
 
     // ÉTAPE 1 — audit du prompt seul, avant d'écrire quoi que ce soit. Le texte de
     // l'utilisateur est modéré avec sa clé ; un drapeau rouge arrête tout ici.
@@ -153,6 +165,8 @@ export default async function handler(req, res) {
         message: `Impossible de construire la contribution : ${error.message}`,
       });
     }
+    const suffixe = Math.random().toString(16).slice(2, 6);
+    const baseFinale = base || `contributions/${slugifie(fragment.name) || 'contribution'}-${suffixe}`;
     const meta = {
       name: fragment.name,
       ...(contexte.cell ? { cell: contexte.cell } : {}),
@@ -161,9 +175,9 @@ export default async function handler(req, res) {
       note: String(demande.intention).slice(0, 240),
     };
     const fichiers = [
-      { path: `${base}.html`, content: `${fragment.html}\n` },
-      { path: `${base}.css`, content: `/* ${fragment.name} */\n${fragment.css}\n` },
-      { path: `${base}.json`, content: `${JSON.stringify(meta, null, 2)}\n` },
+      { path: `${baseFinale}.html`, content: `${fragment.html}\n` },
+      { path: `${baseFinale}.css`, content: `/* ${fragment.name} */\n${fragment.css}\n` },
+      { path: `${baseFinale}.json`, content: `${JSON.stringify(meta, null, 2)}\n` },
     ];
     contribution = {
       operation: 'add',
