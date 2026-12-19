@@ -62,9 +62,10 @@ export class OpenRouterReviewer {
       messages,
       max_tokens: plafond,
       temperature: 0,
-      // Les modèles de critique raisonnent avant de répondre : sans ce réglage, la
-      // réflexion peut consommer tout le budget et renvoyer un contenu vide.
-      reasoning: { effort: 'low' }
+      // Les modèles de critique raisonnent avant de répondre : sans ces deux réglages,
+      // la réflexion peut consommer tout le budget et renvoyer un contenu vide.
+      reasoning: { effort: 'low' },
+      response_format: { type: 'json_object' }
     });
     let data = await this.request(CHAT_ENDPOINT, demande(maxTokens));
     let contenu = data.choices?.[0]?.message?.content || '';
