@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { reviewContribution } from '../src/index.js';
 import { ouvreEtFusionne } from '../src/workflow.js';
 import { jetonPour } from '../src/githubapp.js';
-import { genereCase } from '../src/generateur.js';
+import { genereCase, genereFragment } from '../src/generateur.js';
 
 function readBody(req) {
   if (req.body) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
@@ -96,6 +96,56 @@ export default async function handler(req, res) {
 
   // Voie libre : le contributeur décrit ce qu'il veut. Le site hôte peut fournir un contexte
   // (coordonnées, nom, description, image, chemin de destination) ; TRUE ne l'invente pas.
+  // Mode fragment : la contribution est du HTML + CSS libres. Activé quand la politique
+  // du projet accepte ces langages (archipel-css) ou quand le client le demande.
+  const modeFragment = demande.mode === 'fragment'
+    || String(demande.policy || '').includes('css')
+    || String(contribution?.policy || '').includes('css');
+
+  if (!contribution && demande.intention && modeFragment) {
+    const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
+    const base = typeof contexte.base === 'string' && /^[\w./-]+$/.test(contexte.base) && !/\.\./.test(contexte.base)
+      ? contexte.base
+      : `contributions/case-${contexte.cell?.x ?? 'x'}-${contexte.cell?.y ?? 'y'}`;
+
+    let fragment;
+    try {
+      fragment = await genereFragment({ intention: demande.intention, cle, contexte });
+    } catch (error) {
+      return send(res, 422, {
+        error: 'generation-failed',
+        message: `Impossible de construire la contribution : ${error.message}`,
+      });
+    }
+    const meta = {
+      name: fragment.name,
+      ...(contexte.cell ? { cell: contexte.cell } : {}),
+      scope: contexte.scope === 'world' ? 'world' : 'cell',
+      author: 'contributeur-web',
+      note: String(demande.intention).slice(0, 240),
+    };
+    const fichiers = [
+      { path: `${base}.html`, content: `${fragment.html}\n` },
+      { path: `${base}.css`, content: `/* ${fragment.name} */\n${fragment.css}\n` },
+      { path: `${base}.json`, content: `${JSON.stringify(meta, null, 2)}\n` },
+    ];
+    contribution = {
+      operation: 'add',
+      author: 'contributeur-web',
+      cell: contexte.cell || { x: 0, y: 0 },
+      files: fichiers,
+      manifest: {
+        adds: fragment.name,
+        permissions: ['draw'],
+        files: fichiers.map((f) => f.path),
+        texts: [fragment.name, meta.note],
+        model: 'deepseek/deepseek-v4.1-flash',
+        intention: String(demande.intention).slice(0, 240),
+      },
+    };
+    demande.__chemin = fichiers[0].path;
+  }
+
   if (!contribution && demande.intention) {
     const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
     let destination = null;

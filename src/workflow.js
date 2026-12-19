@@ -71,22 +71,28 @@ export async function ouvreEtFusionne({
   }, fetchImpl);
 
   // 3) fichier de contribution (on ajoute ; si la case existe déjà, GitHub refusera sans sha)
-  const contenu = Buffer.from(`${JSON.stringify(contribution, null, 2)}\n`, 'utf8').toString('base64');
+  // plusieurs fichiers possibles (par exemple .html + .css + .json)
+  const fichiers = Array.isArray(contribution.files) && contribution.files.length
+    ? contribution.files
+    : [{ path: destination, content: `${JSON.stringify(contribution, null, 2)}\n` }];
   const commit = messageDeCommit(contribution, verdict);
-  let shaExistant = null;
-  try {
-    const existant = await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(destination)}?ref=${base}`, {}, fetchImpl);
-    shaExistant = existant.sha || null;
-  } catch (erreur) {
-    if (erreur.status !== 404) throw erreur;   // 404 = la case est libre, c'est normal
+  for (const fichier of fichiers) {
+    let shaExistant = null;
+    try {
+      const existant = await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(fichier.path)}?ref=${base}`, {}, fetchImpl);
+      shaExistant = existant.sha || null;
+    } catch (erreur) {
+      if (erreur.status !== 404) throw erreur;   // 404 = fichier libre, c'est normal
+    }
+    if (shaExistant) {
+      throw new Error(`Le fichier ${fichier.path} existe déjà : on ajoute, on ne supprime pas.`);
+    }
+    const contenu = Buffer.from(fichier.content, 'utf8').toString('base64');
+    await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(fichier.path)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ message: `${commit.tete}\n\n${commit.corps}`, content: contenu, branch: branche }),
+    }, fetchImpl);
   }
-  if (shaExistant) {
-    throw new Error(`Le fichier ${destination} existe déjà : on ajoute, on ne supprime pas.`);
-  }
-  await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(destination)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ message: `${commit.tete}\n\n${commit.corps}`, content: contenu, branch: branche }),
-  }, fetchImpl);
 
   // 4) pull request
   const demande = await appel(token, `/repos/${proprietaire}/${nom}/pulls`, {
@@ -120,7 +126,7 @@ export async function ouvreEtFusionne({
 
   return {
     branche,
-    fichier: destination,
+    fichier: fichiers.map((f) => f.path).join(', '),
     pullRequest: { numero: demande.number, url: demande.html_url },
     fusionnee: Boolean(fusion && fusion.merged),
     motif: peutFusionner ? null : 'verdict non favorable ou voie escalade : relecture humaine requise',

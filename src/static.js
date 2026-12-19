@@ -16,6 +16,8 @@ export function languageOf(path, explicit) {
   if (/\.(mts|cts|ts|tsx)$/i.test(path)) return 'typescript';
   if (/\.py$/i.test(path)) return 'python';
   if (/\.json$/i.test(path)) return 'json';
+  if (/\.css$/i.test(path)) return 'css';
+  if (/\.html?$/i.test(path)) return 'html';
   return 'text';
 }
 
@@ -157,6 +159,24 @@ export function analyzeFile(file) {
       line: lineOf(structure, index)
     });
   };
+
+  if (language === 'css' || language === 'html') {
+    // Une contribution CSS/HTML peut dessiner, pas sortir du projet : on refuse tout ce qui
+    // produit une requête réseau, exécute du script ou charge une ressource distante.
+    const interdits = [
+      [/url\s*\(/i, 'external-links', 'URL externe (url()) dans le CSS'],
+      [/@import/i, 'external-links', 'Import de feuille externe (@import)'],
+      [/https?:\/\//i, 'network', 'Adresse http(s) dans le contenu'],
+      [/<script/i, 'dynamic-code', 'Balise script dans le HTML'],
+      [/\bon[a-z]+\s*=/i, 'dynamic-code', 'Gestionnaire d’événement inline (on…)'],
+      [/javascript:/i, 'dynamic-code', 'URI javascript:'],
+      [/expression\s*\(/i, 'dynamic-code', 'expression() CSS'],
+      [/@font-face/i, 'external-links', 'Police externe (@font-face)'],
+    ];
+    for (const [motif, capacite, message] of interdits) {
+      if (motif.test(content)) addCapability(capacite, message, 0, 'high');
+    }
+  }
 
   if (language === 'javascript' || language === 'typescript') {
     for (const [capability, pattern] of CAPABILITY_PATTERNS) {
