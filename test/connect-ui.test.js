@@ -9,7 +9,8 @@ const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf
 
 test('le snippet embarqué ouvre une fenêtre TRUE au lieu de saisir la clé sur le site hôte', () => {
   assert.match(connectEmbed, /window\.open/);
-  assert.match(connectEmbed, /connect\.html\?repo=/);
+  assert.match(connectEmbed, /connect\.html\?\$\{params\}/);
+  assert.match(connectEmbed, /getAttribute\('policy'\)/);
   assert.equal(connectEmbed.includes('password'), false);
   assert.equal(connectEmbed.includes('x-openrouter-key'), false);
 });
@@ -59,7 +60,7 @@ test('la fenêtre Work laisse l’utilisateur libre : coordonnées, intention, a
   assert.match(connectPage, /id="cell-y"/);
   assert.equal(/<select/.test(connectPage), false, 'aucun menu déroulant dans le formulaire');
   assert.match(connectPage, /Ce que vous voulez construire/);
-  assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', cell: \{ x, y \}, intention \}\)/);
+  assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', cell: \{ x, y \}, intention,/);
   assert.match(connectPageScript, /api\/cell\?repo=/, 'l’état de la case est affiché en lecture seule');
 });
 
