@@ -201,8 +201,16 @@
       const result = await response.json().catch(() => ({}));
       if (result.pullRequest) {
         const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
-        setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. ${result.pullRequest.url}`,
-          response.ok ? 'ok' : 'error');
+        setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
+          + (result.fusionnee ? 'La page se recharge…' : result.pullRequest.url),
+        response.ok ? 'ok' : 'error');
+        if (result.fusionnee) {
+          // On previent la page qui a ouvert cette fenetre, puis on se ferme.
+          try {
+            if (window.opener) window.opener.postMessage({ type: 'true:merged', repo, numero: result.pullRequest.numero }, '*');
+          } catch (error) { /* fenetre ouverte sans parent */ }
+          setTimeout(() => window.close(), 1200);
+        }
       } else {
         setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
       }

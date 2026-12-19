@@ -70,3 +70,12 @@ test('le manifeste de GitHub App demande les droits d’écriture nécessaires a
   assert.match(manifeste, /pull_requests: write/);
   assert.match(manifeste, /true-lemon\.vercel\.app/);
 });
+
+test('après une fusion, la fenêtre TRUE prévient la page hôte et se ferme', () => {
+  assert.match(connectPageScript, /postMessage\(\{ type: 'true:merged'/);
+  assert.match(connectPageScript, /window\.close\(\)/);
+  assert.match(connectEmbed, /addEventListener\('message'/);
+  assert.match(connectEmbed, /data\.type === 'true:merged'/);
+  assert.match(connectEmbed, /window\.location\.reload\(\)/);
+  assert.equal(/noopener/.test(connectEmbed), false, 'sans noopener, sinon la fenêtre ne peut pas répondre');
+});

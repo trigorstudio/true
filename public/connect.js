@@ -29,11 +29,21 @@
         // image, chemin de destination…). TRUE ne les invente pas et ne les impose pas.
         const contexte = encodeURIComponent(this.getAttribute('context') || '');
         const params = `repo=${repo}${policy ? `&policy=${policy}` : ''}${contexte ? `&ctx=${contexte}` : ''}`;
-        window.open(`${scriptOrigin}/connect.html?${params}`, 'true-connect', 'width=640,height=760,noopener');
+        window.open(`${scriptOrigin}/connect.html?${params}`, 'true-connect', 'width=640,height=760');
       });
       this.append(button);
     }
   }
+
+  // Après une contribution fusionnée, la fenêtre TRUE renvoie un signal : le site se
+  // recharge pour afficher la nouveauté sans que l'utilisateur ait à faire F5.
+  window.addEventListener('message', (event) => {
+    if (event.origin !== scriptOrigin) return;
+    const data = event.data || {};
+    if (data.type === 'true:merged') {
+      window.location.reload();
+    }
+  });
 
   if (!customElements.get('true-connect')) customElements.define('true-connect', TrueConnect);
 })();
