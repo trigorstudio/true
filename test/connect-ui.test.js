@@ -84,3 +84,9 @@ test('le bouton dit « Contribuer », pas « Connect »', () => {
   assert.match(connectEmbed, /Contribuer avec TRUE protocol/);
   assert.equal(/Connect with TRUE protocol/.test(connectEmbed), false);
 });
+
+test('la fenêtre ne répète plus deux fois la même phrase', () => {
+  assert.match(connectPage, /TRUE audite et valide\./);
+  assert.match(connectPageScript, /Construction et audit…/);
+  assert.equal(/vérification TRUE puis pull request/.test(connectPageScript), false);
+});

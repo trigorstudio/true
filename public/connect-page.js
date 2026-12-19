@@ -191,7 +191,7 @@
     if (intention.length < 3) return setStatus('Décrivez ce que vous voulez construire.', 'error');
 
     workButton.disabled = true;
-    setStatus('Construction, vérification TRUE puis pull request…');
+    setStatus('Construction et audit…');
     try {
       const response = await fetch('/api/work', {
         method: 'POST',
