@@ -109,7 +109,6 @@ export async function genereCase({ intention, cle, contexte = null, modele = 'de
     body: JSON.stringify({
       model: modele,
       temperature: 0.7,
-      reasoning: { effort: 'low' },
       max_tokens: plafond,
       messages: [
         { role: 'system', content: consigne(schema) },
@@ -169,7 +168,12 @@ export function valideFragment(brut) {
   return { name, html, css };
 }
 
-export async function genereFragment({ intention, cle, contexte = null, modele = 'deepseek/deepseek-v4.1-flash', fetchImpl = fetch }) {
+// Modèle dédié au code : les modèles « raisonneurs » partent en boucle de réflexion sur une
+// tâche de génération HTML/CSS et rendent une réponse vide (mesuré : 26 000 caractères de
+// raisonnement, zéro contenu, même à 8 000 jetons). Un modèle de code sans réflexion marche.
+export const MODELE_FRAGMENT = 'qwen/qwen3-coder-30b-a3b-instruct';
+
+export async function genereFragment({ intention, cle, contexte = null, modele = MODELE_FRAGMENT, fetchImpl = fetch }) {
   if (!cle) throw new Error('Clé OpenRouter manquante');
   const demande = String(intention || '').trim();
   if (demande.length < 3) throw new Error('Décrivez ce que vous voulez ajouter');
@@ -183,7 +187,6 @@ export async function genereFragment({ intention, cle, contexte = null, modele =
     body: JSON.stringify({
       model: modele,
       temperature: 0.8,
-      reasoning: { effort: 'low' },
       max_tokens: plafond,
       messages: [
         { role: 'system', content: consigneFragment() },
