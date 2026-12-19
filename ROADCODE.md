@@ -34,6 +34,19 @@ Si un relecteur ne respecte pas la consigne témoin, la contribution est refusé
 
 En cas de doute : refus. L'auteur peut corriger et soumettre à nouveau.
 
+## Avertissements et corrections : payés par les tokens du contributeur
+
+Chaque passe de vérification est facturée à la clé OpenRouter du contributeur, y compris
+les avertissements et les corrections demandées.
+
+- L'**audit du prompt** est la première passe : un prompt refusé coûte déjà.
+- Un code **refusé** coûte une passe supplémentaire ; l'agent doit lire les avertissements
+  et corriger **avant** de renvoyer, pas relancer à l'identique.
+- Les **autocorrections** proposées par TRUE sont payées par le contributeur : elles sont
+  utiles, mais chaque aller-retour supplémentaire se paie.
+- Donc : lire les avertissements, corriger une fois, renvoyer. Un contributeur qui boucle
+  paie plusieurs fois pour finir refusé.
+
 ## Bonus-malus
 
 - Une contribution acceptée améliore la réputation et réduit le coût des vérifications suivantes.

@@ -74,6 +74,20 @@ l'app, et elle ne sert qu'à signer. Un dépôt non installé est refusé avec u
 Un jeton personnel restreint (`TRUE_GITHUB_WORK_TOKEN`) reste accepté comme **repli** quand
 l'app n'est pas configurée — utile pour un test rapide, à éviter en production.
 
+## Ce que ça coûte, côté agent
+
+Tout est payé par la clé OpenRouter du contributeur : l'audit du prompt, l'audit du code
+produit, et chaque passe d'avertissement ou d'autocorrection. Un agent qui renvoie la même
+contribution refusée sans corriger paie une fois de plus pour le même refus.
+
+Ordre des passes, pour un agent qui contribue :
+
+1. **audit du prompt** — avant toute génération ; un refus ici arrête tout ;
+2. **production** — le prompt devient du code (HTML/CSS pour un projet de décor) ;
+3. **audit du code** — voie verte si la contribution est petite, additive, sans réseau ni
+   script ; sinon escalade payée par le contributeur ;
+4. **fusion** — uniquement si le verdict est favorable en voie verte.
+
 ## Interface principale
 
 ```js
