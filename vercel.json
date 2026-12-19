@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/review", "destination": "/api/review.js" },
+    { "source": "/(.*)", "destination": "/public/$1" }
+  ]
+}

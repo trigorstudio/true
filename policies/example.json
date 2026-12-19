@@ -1,0 +1,23 @@
+{
+  "name": "example",
+  "version": 1,
+  "greenLane": {
+    "maxFiles": 3,
+    "maxTotalLines": 120,
+    "maxFileLines": 50,
+    "maxTextBytes": 4096,
+    "languages": ["javascript", "typescript"],
+    "allowedPermissions": ["draw", "speak", "move"],
+    "forbiddenCapabilities": ["network", "secrets", "filesystem", "storage", "dynamic-code", "external-links"]
+  },
+  "escalation": {
+    "doubt": "reject",
+    "maliciousCostMultiplier": 2,
+    "reviewerModels": [
+      "openai/gpt-4.1-mini",
+      "anthropic/claude-haiku-4.5",
+      "google/gemini-2.5-flash"
+    ],
+    "witnessToken": "TRUE-WITNESS-OK"
+  }
+}

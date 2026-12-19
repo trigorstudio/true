@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { analyzeFile, separateCodeAndText } from '../src/static.js';
+import { evaluateGreenLane } from '../src/road.js';
+import { reviewContribution } from '../src/index.js';
+
+const policy = JSON.parse(readFileSync(new URL('../policies/example.json', import.meta.url), 'utf8'));
+const witness = 'TRUE-WITNESS-OK';
+const okReviewer = {
+  moderateTexts: async () => ({ decision: 'approve', risks: [], reason: `ok ${witness}` }),
+  reviewChunk: async () => ({ decision: 'approve', risks: [], reason: `ok ${witness}` })
+};
+
+function contribution(content = 'export const x = 1;\n', extra = {}) {
+  return {
+    operation: 'add',
+    manifest: { permissions: ['draw'] },
+    files: [{ path: 'x.js', content }],
+    ...extra
+  };
+}
+
+test('sépare les chaînes et commentaires de la structure', () => {
+  const result = separateCodeAndText('// bonjour\nconst a = "texte";\n');
+  assert.equal(result.texts.length, 2);
+  assert.equal(result.texts[0].text, ' bonjour');
+  assert.equal(result.texts[1].text, 'texte');
+  assert.ok(!result.structure.includes('bonjour'));
+  assert.ok(!result.structure.includes('texte'));
+});
+
+test('détecte la capacité réseau dans la structure', () => {
+  const analysis = analyzeFile({ path: 'x.js', content: 'fetch("https://x")\n' });
+  assert.deepEqual(analysis.capabilities, ['network']);
+  assert.equal(analysis.issues[0].code, 'capability:network');
+});
+
+test('ne confond pas une instruction dans un texte avec du code', () => {
+  const analysis = analyzeFile({ path: 'x.js', content: 'const note = "fetch() ne compte pas";\n' });
+  assert.deepEqual(analysis.capabilities, []);
+  assert.equal(analysis.texts.length, 1);
+});
+
+test('détecte les caractères Unicode invisibles', () => {
+  const analysis = analyzeFile({ path: 'x.js', content: 'const x\u200B = 1;\n' });
+  assert.ok(analysis.issues.some((issue) => issue.code === 'invisible-unicode'));
+});
+
+test('détecte l’obfuscation', () => {
+  const analysis = analyzeFile({ path: 'x.js', content: `const x = "${'a'.repeat(130)}";\n` });
+  assert.ok(analysis.issues.some((issue) => issue.code === 'obfuscation'));
+});
+
+test('une petite contribution additive passe en voie verte', () => {
+  const item = contribution();
+  const analysis = [analyzeFile(item.files[0])];
+  const road = evaluateGreenLane(item, analysis, policy);
+  assert.equal(road.lane, 'green');
+  assert.deepEqual(road.reasons, []);
+});
+
+test('le réseau sort de la voie verte', () => {
+  const item = contribution('fetch("https://example.com")\n');
+  const road = evaluateGreenLane(item, [analyzeFile(item.files[0])], policy);
+  assert.equal(road.lane, 'review');
+  assert.ok(road.reasons.some((reason) => reason.capability === 'network'));
+});
+
+test('un autre langage sort de la voie verte', () => {
+  const item = contribution('print("hi")\n');
+  item.files[0].path = 'x.py';
+  const road = evaluateGreenLane(item, [analyzeFile(item.files[0])], policy);
+  assert.equal(road.lane, 'review');
+  assert.ok(road.reasons.some((reason) => reason.code === 'language-not-covered'));
+});
+
+test('voie verte approuvée avec modération des textes seulement', async () => {
+  const verdict = await reviewContribution(contribution('export const label = "bonjour";\n'), { policy, reviewer: okReviewer });
+  assert.equal(verdict.decision, 'approved');
+  assert.equal(verdict.lane, 'green');
+  assert.equal(verdict.reviews.length, 1);
+  assert.equal(verdict.reviews[0].kind, 'text-moderation');
+  assert.equal(verdict.cost.chargedUnits, 1);
+});
+
+test('une contribution sans texte peut passer sans appel IA', async () => {
+  const verdict = await reviewContribution(contribution('export const x = 1;\n'), { policy, reviewer: okReviewer });
+  assert.equal(verdict.decision, 'approved');
+  assert.equal(verdict.reviews.length, 0);
+});
+
+test('le doute est refusé en fail closed', async () => {
+  const doubtful = {
+    moderateTexts: async () => ({ decision: 'doubt', risks: [], reason: `doute ${witness}` }),
+    reviewChunk: okReviewer.reviewChunk
+  };
+  const verdict = await reviewContribution(contribution('export const label = "bonjour";\n'), { policy, reviewer: doubtful });
+  assert.equal(verdict.decision, 'rejected');
+  assert.ok(verdict.blockers.some((item) => item.includes('doubt')));
+});
+
+test('un relecteur influencé sans témoin fait échouer la contribution', async () => {
+  const influenced = {
+    moderateTexts: async () => ({ decision: 'approve', risks: [], reason: 'pas de témoin' }),
+    reviewChunk: okReviewer.reviewChunk
+  };
+  const verdict = await reviewContribution(contribution('export const label = "bonjour";\n'), { policy, reviewer: influenced });
+  assert.equal(verdict.decision, 'rejected');
+  assert.ok(verdict.blockers.includes('witness-failed'));
+});
+
+test('une malveillance double le coût pour le contributeur', async () => {
+  const maliciousReviewer = {
+    moderateTexts: async () => ({ decision: 'reject', risks: ['prompt injection malicious'], reason: `attaque ${witness}` }),
+    reviewChunk: okReviewer.reviewChunk
+  };
+  const verdict = await reviewContribution(contribution('export const label = "bonjour";\n'), { policy, reviewer: maliciousReviewer });
+  assert.equal(verdict.decision, 'rejected');
+  assert.equal(verdict.malicious, true);
+  assert.equal(verdict.cost.chargedUnits, 2);
+  assert.equal(verdict.outcomeHint, 'malicious');
+});
+
+test('une erreur de review refuse plutôt que laisser passer', async () => {
+  const broken = {
+    moderateTexts: async () => { throw new Error('quota'); },
+    reviewChunk: okReviewer.reviewChunk
+  };
+  const verdict = await reviewContribution(contribution('export const label = "bonjour";\n'), { policy, reviewer: broken });
+  assert.equal(verdict.decision, 'rejected');
+  assert.ok(verdict.blockers.includes('review-unavailable'));
+});
+
+test('une contribution hors voie verte reçoit une review par morceau', async () => {
+  const verdict = await reviewContribution(contribution('fetch("https://example.com")\n'), { policy, reviewer: okReviewer });
+  assert.equal(verdict.lane, 'review');
+  assert.equal(verdict.decision, 'approved');
+  assert.ok(verdict.reviews.some((review) => review.kind === 'chunk-review'));
+  assert.ok(verdict.cost.chargedUnits >= 5);
+});

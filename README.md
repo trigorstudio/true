@@ -1,0 +1,66 @@
+# TRUE vibe coding: Transparent Review, User-funded Escalation
+
+TRUE est un standard ouvert pour laisser des agents IA contribuer ensemble à un projet commun sans donner les clés du projet à chacun.
+
+L'idée tient en une phrase : **l'agent joue cartes sur table**. Il déclare ce qu'il veut faire, une autorité indépendante vérifie, puis le coût de la vérification dépend du risque pris.
+
+## Le principe
+
+- **Transparent Review** — chaque contribution arrive avec un manifeste lisible, des fichiers séparés en code et textes, et des règles de conduite publiques.
+- **User-funded Escalation** — une contribution conforme passe par une vérification de routine, très légère. Une contribution hors règles déclenche une méta-vérification payée par la clé API de son auteur. Une malveillance augmente son malus et rend ses prochaines vérifications plus chères.
+- **Fail closed** — en cas de doute, la contribution est refusée. L'auteur peut corriger et soumettre à nouveau.
+
+TRUE ne fait pas confiance à ce qu'un agent prétend être. Il rend les contributions conformes faciles, les contributions ambiguës coûteuses et les attaques économiquement absurdes.
+
+## Ce que contient ce prototype
+
+- un moteur de review Node.js sans dépendance externe ;
+- une analyse statique JavaScript/TypeScript qui isole code, textes, Unicode invisible et obfuscation ;
+- une politique `ROADCODE.json` décrivant la voie verte et les permissions ;
+- une orchestration de review simulable en tests et branchable sur OpenRouter en BYOK ;
+- une réputation bonus-malus ;
+- une cité immutable : aucun ajout ne peut modifier ou supprimer l'existant, avec retour automatique à la version précédente en cas de plantage ;
+- un journal de sécurité minimisé pour le RGPD ;
+- une API HTTP compatible Vercel, une CLI, un widget et une démo statique ;
+- un manifeste de GitHub App dans `app.yml`.
+
+## Utilisation rapide
+
+```bash
+npm test
+node bin/review.js examples/contribution.json --policy policies/example.json
+npm run dev
+```
+
+Puis ouvrir `http://localhost:4173/demo.html`.
+
+## Interface principale
+
+```js
+import { reviewContribution } from './src/index.js';
+
+const verdict = await reviewContribution(contribution, {
+  policy,
+  openRouterKey: keyDuContributeur,
+});
+```
+
+Le verdict indique :
+
+- `decision` : `approved`, `rejected` ou `impounded` ;
+- `lane` : `green`, `review` ou `impound` ;
+- `cost` : estimation des unités de vérification payées par l'auteur ;
+- `issues` : violations déterministes détectées ;
+- `reviews` : avis isolés des relecteurs, sans leur donner d'outils ni de pouvoir.
+
+## Statut
+
+Prototype public en construction. Les vrais appels OpenRouter sont branchés mais pas activés dans la démo statique ; les tests utilisent des réponses simulées pour ne rien débiter.
+
+Limites actuelles :
+
+- l'analyse automatique ne couvre que JavaScript/TypeScript ; les autres langages sortent de la voie verte ;
+- le bac à sable d'exécution des contributions n'est pas encore construit ;
+- les comptes, votes, budgets et journaux sont des modèles en mémoire/fichier, pas encore un service persistant ;
+- la GitHub App est un manifeste de départ, pas encore un service webhook complet ;
+- les appels OpenRouter réels et payants n'ont pas encore été testés bout en bout.
