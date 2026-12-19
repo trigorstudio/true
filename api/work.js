@@ -169,6 +169,7 @@ export default async function handler(req, res) {
     const baseFinale = base || `contributions/${slugifie(fragment.name) || 'contribution'}-${suffixe}`;
     const meta = {
       name: fragment.name,
+      createdAt: new Date().toISOString(),
       ...(contexte.cell ? { cell: contexte.cell } : {}),
       scope: contexte.scope === 'world' ? 'world' : 'cell',
       author: 'contributeur-web',
