@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { valideCase, genereCase, consigne, CATALOGUE } from '../src/generateur.js';
+
+test('une case conforme passe la validation et est normalisée', () => {
+  const c = valideCase({
+    type: 'ILE',
+    variant: 'Palmier',
+    note: '  Un îlot avec deux palmiers.  ',
+    interactions: [{ on: 'Hover', do: 'Sway' }, { on: 'click', do: 'openPanel', text: 'Bienvenue.' }],
+  });
+  assert.equal(c.type, 'ile');
+  assert.equal(c.variant, 'palmier');
+  assert.equal(c.note, 'Un îlot avec deux palmiers.');
+  assert.deepEqual(c.interactions[0], { on: 'hover', do: 'sway' });
+  assert.equal(c.interactions[1].text, 'Bienvenue.');
+});
+
+test('un type hors catalogue est refusé avec les valeurs acceptées', () => {
+  assert.throws(() => valideCase({ type: 'volcan', note: 'Une montagne de feu.' }), /Types acceptés/);
+});
+
+test('un détail hors catalogue est refusé', () => {
+  assert.throws(() => valideCase({ type: 'ile', variant: 'gratte-ciel', note: 'Une tour.' }), /Détails acceptés/);
+});
+
+test('une interaction hors catalogue est refusée', () => {
+  assert.throws(
+    () => valideCase({ type: 'ile', note: 'Une case.', interactions: [{ on: 'click', do: 'eval' }] }),
+    /hors catalogue/,
+  );
+});
+
+test('openPanel sans texte est refusé', () => {
+  assert.throws(
+    () => valideCase({ type: 'ile', note: 'Une case.', interactions: [{ on: 'click', do: 'openPanel' }] }),
+    /exige un texte/,
+  );
+});
+
+test('la note est tronquée à 240 signes et les interactions limitées à deux', () => {
+  const c = valideCase({
+    type: 'sable',
+    note: 'a'.repeat(400),
+    interactions: [
+      { on: 'hover', do: 'glow' }, { on: 'idle', do: 'blink' }, { on: 'click', do: 'ripple' },
+    ],
+  });
+  assert.equal(c.note.length, 240);
+  assert.equal(c.interactions.length, 2);
+});
+
+test('la consigne cite le catalogue réel', () => {
+  const texte = consigne();
+  CATALOGUE.types.forEach((t) => assert.match(texte, new RegExp(t)));
+  assert.match(texte, /Réponds uniquement en JSON/);
+});
+
+test('genereCase récupère le JSON même entouré de texte et le valide', async () => {
+  const fetchImpl = async () => ({
+    ok: true,
+    json: async () => ({
+      choices: [{ message: { content: 'Voici :\n{"type":"recif","variant":null,"note":"Un récif turquoise.","interactions":[{"on":"idle","do":"blink"}]}\nVoilà.' } }],
+    }),
+  });
+  const c = await genereCase({ intention: 'un récif', cle: 'sk-or-test', fetchImpl });
+  assert.equal(c.type, 'recif');
+  assert.equal(c.variant, null);
+  assert.equal(c.interactions.length, 1);
+});
+
+test('genereCase échoue proprement sans clé ou sans intention', async () => {
+  await assert.rejects(() => genereCase({ intention: 'un récif' }), /Clé OpenRouter/);
+  await assert.rejects(() => genereCase({ intention: '  ', cle: 'k' }), /Décrivez ce que vous voulez/);
+});

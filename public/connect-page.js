@@ -135,7 +135,7 @@
   }
 
   async function work() {
-    const prompt = promptElement.value.trim();
+    const intention = promptElement.value.trim();
     setStatus('');
     if (!openRouterKey) return setStatus('Ajoutez d’abord votre clé OpenRouter.', 'error');
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return setStatus('Le repo cible n’est pas configuré. Remplacez VOTRE_COMPTE/VOTRE_REPO dans le snippet.', 'error');
@@ -145,39 +145,25 @@
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) {
       return setStatus('Indiquez la case visée : ses coordonnées x et y.', 'error');
     }
-    if (!prompt) return setStatus('Dites en une phrase ce que vous ajoutez.', 'error');
-
-    const variante = document.getElementById('cell-variant').value;
-    const contribution = {
-      cell: { x, y },
-      type: document.getElementById('cell-type').value,
-      note: prompt.slice(0, 240),
-      interactions: [{ on: 'click', do: 'openPanel', text: prompt.slice(0, 240) }],
-      author: 'contributeur-web',
-      manifest: {
-        adds: `une case ${document.getElementById('cell-type').value} en (${x}, ${y})`,
-        permissions: ['write:contributions'],
-        files: [`contributions/${x},${y}.json`],
-        texts: [prompt.slice(0, 240)],
-        model: 'non précisé (formulaire web)'
-      },
-      policy: 'example'
-    };
-    if (variante) contribution.variant = variante;
+    if (intention.length < 3) return setStatus('Décrivez ce que vous voulez construire.', 'error');
 
     workButton.disabled = true;
-    setStatus('Vérification TRUE puis création de la pull request…');
+    setStatus('Construction de la case, vérification TRUE puis pull request…');
     try {
       const response = await fetch('/api/work', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
-        body: JSON.stringify({ repo, protocol: 'TRUE/0.1', contribution })
+        body: JSON.stringify({ repo, protocol: 'TRUE/0.1', cell: { x, y }, intention })
       });
       const result = await response.json().catch(() => ({}));
       if (result.pullRequest) {
         const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
-        setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
-          + `${result.pullRequest.url}`, response.ok ? 'ok' : 'error');
+        const construite = result.cellule
+          ? ` Case construite : ${result.cellule.type}${result.cellule.variant ? ' / ' + result.cellule.variant : ''}.`
+          : '';
+        setStatus(`Verdict ${result.decision} (voie ${result.lane}).${construite} `
+          + `Pull request #${result.pullRequest.numero} ${suite}. ${result.pullRequest.url}`,
+          response.ok ? 'ok' : 'error');
       } else {
         setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
       }
@@ -185,11 +171,48 @@
       setStatus(error.message, 'error');
     } finally {
       workButton.disabled = false;
+      majEtatCase();
     }
+  }
+
+  // État de la case : lecture seule, aucun choix imposé à l'utilisateur.
+  async function majEtatCase() {
+    const zone = document.getElementById('cell-state');
+    const x = Number.parseInt(document.getElementById('cell-x').value, 10);
+    const y = Number.parseInt(document.getElementById('cell-y').value, 10);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) {
+      zone.textContent = '';
+      return;
+    }
+    zone.textContent = 'Lecture de la case…';
+    try {
+      const r = await fetch(`/api/cell?repo=${encodeURIComponent(repo)}&x=${x}&y=${y}`);
+      const d = await r.json().catch(() => ({}));
+      if (d.libre) {
+        zone.textContent = `Case (${x}, ${y}) libre : personne ne l’a encore prise.`;
+        zone.className = 'cell-state libre';
+      } else if (d.cellule) {
+        const c = d.cellule;
+        zone.textContent = `Case (${x}, ${y}) déjà occupée — ${c.type || 'case'}`
+          + `${c.variant ? ' / ' + c.variant : ''}${c.note ? ' : ' + c.note : ''}`
+          + `${c.author ? ' (par ' + c.author + ')' : ''}. On ne la remplace pas : choisissez une autre case.`;
+        zone.className = 'cell-state occupee';
+      } else {
+        zone.textContent = '';
+      }
+    } catch (error) {
+      zone.textContent = '';
+    }
+  }
+
+  for (const id of ['cell-x', 'cell-y']) {
+    document.getElementById(id).addEventListener('change', majEtatCase);
+    document.getElementById(id).addEventListener('blur', majEtatCase);
   }
 
   workButton.addEventListener('click', work);
   renderKeyZone();
+  majEtatCase();
   if (openRouterKey) {
     setStatus(origine === 'navigateur'
       ? 'Clé retrouvée : mémorisée sur ce navigateur.'

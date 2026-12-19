@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { reviewContribution } from '../src/index.js';
 import { ouvreEtFusionne } from '../src/workflow.js';
 import { jetonPour } from '../src/githubapp.js';
+import { genereCase } from '../src/generateur.js';
 
 function readBody(req) {
   if (req.body) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
@@ -84,12 +85,53 @@ export default async function handler(req, res) {
     });
   }
 
-  const contribution = demande.contribution;
+  let contribution = demande.contribution;
+  let cellule = null;
+
+  // Voie libre : le contributeur décrit ce qu'il veut, le modèle produit la case,
+  // le validateur applique le catalogue fermé, puis TRUE vérifie comme d'habitude.
+  if (!contribution && demande.intention) {
+    const x = Number.parseInt(demande.cell?.x, 10);
+    const y = Number.parseInt(demande.cell?.y, 10);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) {
+      return send(res, 400, { error: 'invalid-cell', message: 'Indiquez la case visée (x, y).' });
+    }
+    try {
+      cellule = await genereCase({ intention: demande.intention, cle });
+    } catch (error) {
+      return send(res, 422, {
+        error: 'generation-failed',
+        message: `Impossible de construire la case : ${error.message}`,
+        note: 'Reformulez votre intention, ou fournissez directement le JSON de la case.',
+      });
+    }
+    const fichier = {
+      cell: { x, y },
+      type: cellule.type,
+      variant: cellule.variant,
+      note: cellule.note,
+      interactions: cellule.interactions,
+      author: 'contributeur-web',
+      manifest: {
+        adds: `une case ${cellule.type}${cellule.variant ? ' / ' + cellule.variant : ''} en (${x}, ${y})`,
+        permissions: ['draw'],
+        files: [`contributions/${x},${y}.json`],
+        texts: [cellule.note, ...cellule.interactions.filter((i) => i.text).map((i) => i.text)],
+        model: 'deepseek/deepseek-v4.1-flash',
+        intention: String(demande.intention).slice(0, 240),
+      },
+    };
+    contribution = {
+      ...fichier,
+      files: [{ path: `contributions/${x},${y}.json`, content: JSON.stringify(fichier, null, 2) }],
+    };
+  }
+
   if (!contribution || !contribution.cell) {
     return send(res, 400, {
       error: 'contribution-manquante',
-      message: 'Envoyez une contribution structurée (cell, type, variant, note, interactions, manifest). '
-        + 'La génération du JSON depuis un prompt libre n’est pas encore branchée côté serveur.',
+      message: 'Envoyez soit une intention libre (intention + cell), soit une contribution '
+        + 'structurée (cell, type, variant, note, interactions, manifest) avec ses fichiers.',
       format: 'contributions/<x>,<y>.json — voir true.md du projet cible',
     });
   }
@@ -125,6 +167,7 @@ export default async function handler(req, res) {
       cost: verdict.cost,
       pullRequest: resultat.pullRequest,
       fichier: resultat.fichier,
+      cellule,
       fusionnee: resultat.fusionnee,
       motif: resultat.motif,
       authentification: authentification.voie,

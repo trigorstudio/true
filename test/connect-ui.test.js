@@ -54,13 +54,13 @@ test('la clé OpenRouter survit au rechargement dans la session web de l’utili
   assert.match(connectPageScript, /sk-or-/, 'la clé est validée avant enregistrement');
 });
 
-test('la fenêtre Work envoie une contribution structurée, pas un prompt libre', () => {
+test('la fenêtre Work laisse l’utilisateur libre : coordonnées, intention, aucun menu imposé', () => {
   assert.match(connectPage, /id="cell-x"/);
   assert.match(connectPage, /id="cell-y"/);
-  assert.match(connectPage, /id="cell-type"/);
-  assert.match(connectPageScript, /contribution\s*=\s*\{/);
-  assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', contribution \}\)/);
-  assert.match(connectPageScript, /permissions: \['write:contributions'\]/);
+  assert.equal(/<select/.test(connectPage), false, 'aucun menu déroulant dans le formulaire');
+  assert.match(connectPage, /Ce que vous voulez construire/);
+  assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', cell: \{ x, y \}, intention \}\)/);
+  assert.match(connectPageScript, /api\/cell\?repo=/, 'l’état de la case est affiché en lecture seule');
 });
 
 test('le manifeste de GitHub App demande les droits d’écriture nécessaires aux PR', () => {

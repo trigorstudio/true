@@ -20,22 +20,11 @@
   <div class="cell-row" id="cell-zone">
     <input id="cell-x" type="number" min="0" placeholder="x" aria-label="colonne">
     <input id="cell-y" type="number" min="0" placeholder="y" aria-label="ligne">
-    <select id="cell-type" aria-label="type de case">
-      <option value="ile">île</option>
-      <option value="sable">sable</option>
-      <option value="recif">récif</option>
-      <option value="ocean">océan</option>
-    </select>
-    <select id="cell-variant" aria-label="détail de la case">
-      <option value="">—</option>
-      <option value="palmier">palmier</option>
-      <option value="rocher">rocher</option>
-      <option value="hutte">hutte</option>
-    </select>
   </div>
+  <p id="cell-state" class="cell-state" aria-live="polite"></p>
 
-  <label class="field-label" for="prompt">Intention</label>
-  <textarea id="prompt" placeholder="En une phrase : ce que vous ajoutez et pourquoi."></textarea>
+  <label class="field-label" for="prompt">Ce que vous voulez construire</label>
+  <textarea id="prompt" placeholder="Décrivez librement : un phare sur un rocher qui clignote la nuit, une plage avec trois palmiers, une épave à moitié engloutie…"></textarea>
 
   <div class="connect-actions">
     <button id="work" class="work-button" type="button">Work</button>
