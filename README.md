@@ -34,6 +34,17 @@ npm run dev
 
 Puis ouvrir `http://localhost:4173/demo.html`.
 
+## Bouton « Connect with TRUE protocol »
+
+Un projet peut exposer le bouton avec ce snippet :
+
+```html
+<script async src="https://true-lemon.vercel.app/connect.js"></script>
+<true-connect repo="VOTRE_COMPTE/VOTRE_REPO"></true-connect>
+```
+
+Le bouton ouvre une vraie fenêtre hébergée par TRUE. Ce choix est important : le site qui intègre le bouton ne peut pas lire la clé OpenRouter saisie dans cette fenêtre. À terme, `Work` devra demander une autorisation GitHub explicite puis créer une branche et une pull request relue par TRUE ; il ne doit pas modifier directement le repo en invisible.
+
 ## Interface principale
 
 ```js
@@ -47,8 +58,8 @@ const verdict = await reviewContribution(contribution, {
 
 Le verdict indique :
 
-- `decision` : `approved`, `rejected` ou `impounded` ;
-- `lane` : `green`, `review` ou `impound` ;
+- `decision` : `approved` ou `rejected` ;
+- `lane` : `green` ou `review` ;
 - `cost` : estimation des unités de vérification payées par l'auteur ;
 - `issues` : violations déterministes détectées ;
 - `reviews` : avis isolés des relecteurs, sans leur donner d'outils ni de pouvoir.
@@ -62,5 +73,5 @@ Limites actuelles :
 - l'analyse automatique ne couvre que JavaScript/TypeScript ; les autres langages sortent de la voie verte ;
 - le bac à sable d'exécution des contributions n'est pas encore construit ;
 - les comptes, votes, budgets et journaux sont des modèles en mémoire/fichier, pas encore un service persistant ;
-- la GitHub App est un manifeste de départ, pas encore un service webhook complet ;
+- la GitHub App est un manifeste de départ, pas encore un service webhook complet ni un flux OAuth « Connect GitHub » ;
 - les appels OpenRouter réels et payants n'ont pas encore été testés bout en bout.

@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import handler from '../api/review.js';
+import workHandler from '../api/work.js';
 
 const root = new URL('../public', import.meta.url).pathname;
 const port = Number(process.env.PORT || 4173);
@@ -17,9 +18,9 @@ function bodyAdapter(req) {
 }
 
 createServer(async (req, res) => {
-  if (req.url === '/api/review' && req.method === 'POST') {
+  if ((req.url === '/api/review' || req.url === '/api/work') && (req.method === 'POST' || req.method === 'OPTIONS')) {
     req.body = await bodyAdapter(req);
-    return handler(req, res);
+    return (req.url === '/api/work' ? workHandler : handler)(req, res);
   }
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const requested = normalize(join(root, pathname === '/' ? 'index.html' : pathname));

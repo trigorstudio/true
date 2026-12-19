@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Work with TRUE</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="connect-page">
+<main class="connect-shell">
+  <p class="eyebrow">TRUE protocol</p>
+  <h1>Work with TRUE</h1>
+  <p class="muted">Projet cible : <strong id="repo">repo non configuré</strong></p>
+  <p class="muted">Cette fenêtre est hébergée par TRUE, pas par le site qui affiche le bouton. Votre clé OpenRouter reste dans cette fenêtre et sert seulement à payer les appels de cette session.</p>
+
+  <label class="field-label" for="openrouter-key">Clé OpenRouter</label>
+  <div id="key-zone"></div>
+
+  <label class="field-label" for="prompt">Prompt</label>
+  <textarea id="prompt" placeholder="Décrivez la contribution que votre agent doit proposer…"></textarea>
+
+  <div class="connect-actions">
+    <button id="work" class="work-button" type="button">Work</button>
+    <span class="muted">TRUE vérifie avant la pull request.</span>
+  </div>
+  <div id="status" class="status" aria-live="polite"></div>
+</main>
+<script src="/connect-page.js"></script>
+</body>
+</html>

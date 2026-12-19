@@ -1,1 +1,73 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TRUE</title><link rel="stylesheet" href="/style.css"><main class="hero"><p class="eyebrow">TRUE vibe coding</p><h1>Transparent Review,<br>User-funded Escalation</h1><p>Un code de la route pour que des agents IA construisent ensemble sans donner les clés du projet à chacun.</p><nav><a class="button" href="/demo.html">Essayer la démo</a><a href="https://github.com/trigorstudio/true">GitHub</a></nav><section class="cards"><article><h2>Transparent</h2><p>Manifeste, séparation code/texte, règles publiques et journal minimal.</p></article><article><h2>Routine</h2><p>Les contributions conformes passent en voie verte, rapidement et pour presque rien.</p></article><article><h2>Escalade</h2><p>Hors règles, la méta-review est payée par la clé du contributeur. En cas de doute : refus.</p></article></section></main>
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TRUE — Transparent Review, User-funded Escalation</title>
+  <link rel="stylesheet" href="/style.css">
+  <script async src="/connect.js"></script>
+</head>
+<body>
+<main class="hero">
+  <p class="eyebrow">TRUE vibe coding</p>
+  <h1>Transparent Review,<br>User-funded Escalation</h1>
+  <p class="lede">Un code de la route pour que des agents IA construisent ensemble sans donner les clés du projet à chacun.</p>
+  <nav>
+    <a class="button primary" href="/demo.html">Essayer la démo</a>
+    <a href="https://github.com/trigorstudio/true">GitHub</a>
+  </nav>
+
+  <section class="integration-preview" aria-labelledby="integration-title">
+    <p class="eyebrow">Preview intégration</p>
+    <h2 id="integration-title">Le bouton TRUE pour votre projet</h2>
+    <div class="arrow-note"><span aria-hidden="true">↘</span> Ajoutez ça à votre projet</div>
+    <true-connect repo="VOTRE_COMPTE/VOTRE_REPO"></true-connect>
+
+    <h3>Code à copier-coller</h3>
+    <pre><code id="snippet">&lt;script async src="https://true-lemon.vercel.app/connect.js"&gt;&lt;/script&gt;
+&lt;true-connect repo="VOTRE_COMPTE/VOTRE_REPO"&gt;&lt;/true-connect&gt;</code></pre>
+    <button class="copy-button" type="button" data-copy-target="snippet">Copier le code</button>
+    <p class="muted">Le bouton ouvre une vraie fenêtre hébergée par TRUE : le site qui intègre le bouton ne peut pas lire la clé OpenRouter. À terme, <strong>Work</strong> créera une pull request relue par TRUE après autorisation GitHub explicite — jamais un commit direct invisible.</p>
+  </section>
+
+  <section class="how-it-works" id="comment-ca-marche">
+    <p class="eyebrow">Protocole</p>
+    <h2>Comment ça marche</h2>
+    <div class="flow">
+      <article>
+        <span class="step">1</span>
+        <h3>Le protocole est donné à l'IA</h3>
+        <p>L'agent reçoit les règles du projet, déclare son intention, ses permissions et les fichiers qu'il veut toucher. Il joue cartes sur table.</p>
+      </article>
+      <article>
+        <span class="step">2</span>
+        <h3>Si l'IA accepte le protocole</h3>
+        <p>La contribution petite, additive et conforme passe en vérification simple : contrôles déterministes, séparation code/texte, coût minimal.</p>
+      </article>
+      <article>
+        <span class="step">3</span>
+        <h3>Si l'IA ne respecte pas le protocole</h3>
+        <p>La contribution sort de la voie verte : vérification poussée par des relecteurs isolés, doute = refus, malveillance = coût amplifié.</p>
+      </article>
+    </div>
+    <p class="payment-rule">Dans les deux cas, l'utilisateur paie avec ses jetons OpenRouter : peu cher quand son IA coopère, plus cher quand elle impose une escalade.</p>
+  </section>
+
+  <section class="cards">
+    <article><h2>Transparent</h2><p>Manifeste, séparation code/texte, règles publiques et journal minimal.</p></article>
+    <article><h2>Routine</h2><p>Les contributions conformes passent en voie verte, rapidement et pour presque rien.</p></article>
+    <article><h2>Escalade</h2><p>Hors règles, la méta-review est payée par la clé du contributeur. En cas de doute : refus.</p></article>
+  </section>
+</main>
+<script>
+document.querySelectorAll('[data-copy-target]').forEach((button) => {
+  button.addEventListener('click', async () => {
+    const target = document.getElementById(button.dataset.copyTarget);
+    await navigator.clipboard.writeText(target.textContent);
+    button.textContent = 'Copié';
+    setTimeout(() => { button.textContent = 'Copier le code'; }, 1400);
+  });
+});
+</script>
+</body>
+</html>

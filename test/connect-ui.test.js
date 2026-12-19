@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const connectEmbed = readFileSync(new URL('../public/connect.js', import.meta.url), 'utf8');
+const connectPage = readFileSync(new URL('../public/connect.html', import.meta.url), 'utf8');
+const connectPageScript = readFileSync(new URL('../public/connect-page.js', import.meta.url), 'utf8');
+const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+
+test('le snippet embarqué ouvre une fenêtre TRUE au lieu de saisir la clé sur le site hôte', () => {
+  assert.match(connectEmbed, /window\.open/);
+  assert.match(connectEmbed, /connect\.html\?repo=/);
+  assert.equal(connectEmbed.includes('password'), false);
+  assert.equal(connectEmbed.includes('x-openrouter-key'), false);
+});
+
+test('la fenêtre connect hébergée contient la saisie sécurisée et le bouton Work', () => {
+  assert.match(connectPage, /Cette fenêtre est hébergée par TRUE/);
+  assert.match(connectPage, /id="prompt"/);
+  assert.match(connectPage, /id="work"/);
+  assert.match(connectPageScript, /OpenRouter key secured/);
+  assert.match(connectPageScript, /Cliquer pour modifier la clé/);
+});
+
+test('la home expose le snippet et la présentation du protocole', () => {
+  assert.match(home, /Ajoutez ça à votre projet/);
+  assert.match(home, /true-connect repo="VOTRE_COMPTE\/VOTRE_REPO"/);
+  assert.match(home, /Comment ça marche/);
+  assert.match(home, /vérification simple/);
+  assert.match(home, /vérification poussée/);
+  assert.match(home, /jetons OpenRouter/);
+});
