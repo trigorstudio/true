@@ -12,7 +12,7 @@ const { privateKey } = generateKeyPairSync('rsa', {
 function fauxGitHub({ installation = { id: 4242 }, expire = new Date(Date.now() + 3600_000).toISOString() } = {}) {
   const appels = [];
   const fetchImpl = async (url, options = {}) => {
-    appels.push({ url, auth: options.headers?.authorization });
+    appels.push({ url, auth: options.headers?.authorization, methode: options.method || 'GET' });
     const repondre = (corps, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(corps) });
     if (url.endsWith('/installation')) return repondre(installation);
     if (url.includes('/access_tokens')) return repondre({ token: 'ghs_jeton_installation', expires_at: expire });
@@ -47,6 +47,7 @@ test('le jeton d’installation est demandé au bon endroit puis mis en cache', 
   assert.equal(premier, 'ghs_jeton_installation');
   assert.ok(appels[0].url.endsWith('/repos/trigorstudio/publictest_true/installation'));
   assert.ok(appels[1].url.endsWith('/app/installations/4242/access_tokens'));
+  assert.equal(appels[1].methode, 'POST', 'GitHub exige POST pour créer un jeton d’installation');
   assert.match(appels[0].auth, /^Bearer ey/, 'le premier appel est authentifié par le JWT');
 
   const second = await jetonInstallation({

@@ -34,14 +34,17 @@ export function creeJwt({ appId, clePrivee, maintenant = Math.floor(Date.now() /
   return `${aSigner}.${base64url(signature)}`;
 }
 
-async function appelJwt(jwt, chemin, fetchImpl = fetch) {
+async function appelJwt(jwt, chemin, fetchImpl = fetch, { methode = 'GET' } = {}) {
   const reponse = await fetchImpl(`${API}${chemin}`, {
+    method: methode,
     headers: {
       authorization: `Bearer ${jwt}`,
       accept: 'application/vnd.github+json',
       'x-github-api-version': '2022-11-28',
       'user-agent': 'true-protocol',
+      ...(methode === 'POST' ? { 'content-type': 'application/json' } : {}),
     },
+    ...(methode === 'POST' ? { body: '{}' } : {}),
   });
   const texte = await reponse.text();
   let donnees = {};
@@ -74,7 +77,7 @@ export async function jetonInstallation({
   const installation = await appelJwt(jwt, `/repos/${repo}/installation`, fetchImpl);
   if (!installation.id) throw new Error(`Aucune installation de l’app sur ${repo}`);
 
-  const jeton = await appelJwt(jwt, `/app/installations/${installation.id}/access_tokens`, fetchImpl);
+  const jeton = await appelJwt(jwt, `/app/installations/${installation.id}/access_tokens`, fetchImpl, { methode: 'POST' });
   if (!jeton.token) throw new Error('Jeton d’installation absent de la réponse GitHub');
 
   const expiration = jeton.expires_at ? Date.parse(jeton.expires_at) : maintenant + 60 * 60 * 1000;
