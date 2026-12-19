@@ -79,3 +79,8 @@ test('après une fusion, la fenêtre TRUE prévient la page hôte et se ferme', 
   assert.match(connectEmbed, /window\.location\.reload\(\)/);
   assert.equal(/noopener/.test(connectEmbed), false, 'sans noopener, sinon la fenêtre ne peut pas répondre');
 });
+
+test('le bouton dit « Contribuer », pas « Connect »', () => {
+  assert.match(connectEmbed, /Contribuer avec TRUE protocol/);
+  assert.equal(/Connect with TRUE protocol/.test(connectEmbed), false);
+});

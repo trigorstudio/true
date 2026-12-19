@@ -21,7 +21,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'true-connect-button';
-      button.textContent = 'Connect with TRUE protocol';
+      button.textContent = 'Contribuer avec TRUE protocol';
       button.addEventListener('click', () => {
         const repo = encodeURIComponent(this.getAttribute('repo') || '');
         const policy = encodeURIComponent(this.getAttribute('policy') || '');
