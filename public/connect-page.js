@@ -1,6 +1,7 @@
 (() => {
   const params = new URLSearchParams(window.location.search);
   const repo = params.get('repo') || '';
+  const policy = params.get('policy') || '';
 
   // --- persistance de la clé -------------------------------------------------
   // Par défaut : sessionStorage, c'est-à-dire la session web de l'utilisateur
@@ -153,7 +154,7 @@
       const response = await fetch('/api/work', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
-        body: JSON.stringify({ repo, protocol: 'TRUE/0.1', cell: { x, y }, intention })
+        body: JSON.stringify({ repo, protocol: 'TRUE/0.1', cell: { x, y }, intention, ...(policy ? { policy } : {}) })
       });
       const result = await response.json().catch(() => ({}));
       if (result.pullRequest) {

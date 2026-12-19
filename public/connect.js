@@ -24,7 +24,9 @@
       button.textContent = 'Connect with TRUE protocol';
       button.addEventListener('click', () => {
         const repo = encodeURIComponent(this.getAttribute('repo') || '');
-        window.open(`${scriptOrigin}/connect.html?repo=${repo}`, 'true-connect', 'width=640,height=760,noopener');
+        const policy = encodeURIComponent(this.getAttribute('policy') || '');
+        const params = `repo=${repo}${policy ? `&policy=${policy}` : ''}`;
+        window.open(`${scriptOrigin}/connect.html?${params}`, 'true-connect', 'width=640,height=760,noopener');
       });
       this.append(button);
     }
