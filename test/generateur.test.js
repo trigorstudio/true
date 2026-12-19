@@ -20,8 +20,19 @@ test('un type hors catalogue est refusé avec les valeurs acceptées', () => {
   assert.throws(() => valideCase({ type: 'volcan', note: 'Une montagne de feu.' }), /Types acceptés/);
 });
 
-test('un détail hors catalogue est refusé', () => {
-  assert.throws(() => valideCase({ type: 'ile', variant: 'gratte-ciel', note: 'Une tour.' }), /Détails acceptés/);
+test('un décor hors catalogue est refusé', () => {
+  assert.throws(() => valideCase({ type: 'ile', details: ['gratte-ciel'], note: 'Une tour.' }), /Décors acceptés/);
+});
+
+test('deux décors peuvent être demandés dans la même case', () => {
+  const c = valideCase({ type: 'ile', details: ['maison', 'papillon'], note: 'Une maison à papillons.' });
+  assert.deepEqual(c.details, ['maison', 'papillon']);
+  assert.equal(c.variant, 'maison');
+});
+
+test('un décor en double n’est compté qu’une fois et deux au maximum', () => {
+  const c = valideCase({ type: 'ile', details: ['papillon', 'papillon', 'maison', 'fleur'], note: 'Trop de décors.' });
+  assert.deepEqual(c.details, ['papillon', 'maison']);
 });
 
 test('une interaction hors catalogue est refusée', () => {

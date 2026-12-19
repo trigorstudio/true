@@ -128,6 +128,7 @@ export default async function handler(req, res) {
       ...(contexte.cell ? { cell: contexte.cell } : {}),
       type: cellule.type,
       variant: cellule.variant,
+      details: cellule.details || [],
       note: cellule.note,
       interactions: cellule.interactions,
       author: 'contributeur-web',

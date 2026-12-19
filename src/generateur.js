@@ -9,7 +9,10 @@ const CHAT = 'https://openrouter.ai/api/v1/chat/completions';
 // ici plutôt que par le renderer, pour que l'erreur soit lisible.
 export const CATALOGUE = {
   types: ['ile', 'sable', 'recif', 'ocean'],
-  variantes: ['palmier', 'rocher', 'hutte', null],
+  // Décors réellement dessinés par le rendu : le modèle ne peut choisir que ceux-là,
+  // sinon il promet une image que le monde ne sait pas peindre.
+  variantes: ['maison', 'phare', 'barque', 'coffre', 'arbre', 'papillon', 'fleur',
+              'feu', 'drapeau', 'tour', 'rocher', 'palmier', 'hutte', null],
   interactions: [
     { on: 'hover', do: 'sway' },
     { on: 'hover', do: 'glow' },
@@ -23,9 +26,10 @@ export function consigne(schema = CATALOGUE) {
   return [
     'Tu écris une case de poster pixel art collaboratif sur le thème de l\'archipel.',
     'Réponds uniquement en JSON, sans texte autour, avec exactement ces clés :',
-    '{"type": "...", "variant": "..." ou null, "note": "une phrase courte", "interactions": [...]}',
+    '{"type": "...", "details": ["..."], "note": "une phrase courte", "interactions": [...]}',
     `type doit valoir : ${schema.types.join(', ')}.`,
-    `variant doit valoir : ${schema.variantes.filter(Boolean).join(', ')} ou null (null si sans objet).`,
+    `details : 0 à 2 décors parmi ${schema.variantes.filter(Boolean).join(', ')}. `
+      + 'Un seul suffit ; deux si l\'intention décrit deux objets (par exemple ["maison", "papillon"]).',
     'interactions : 0 à 2 entrées, chacune avec "on" et "do" parmi : '
       + schema.interactions.map((i) => `${i.on}:${i.do}`).join(', ')
       + ', et "text" (max 240 signes) obligatoire pour openPanel.',
@@ -50,10 +54,20 @@ export function valideCase(brut, schema = CATALOGUE) {
   if (!schema.types.includes(type)) {
     throw new Error(`Type de case inconnu : « ${brut.type} ». Types acceptés : ${schema.types.join(', ')}`);
   }
-  let variant = brut.variant == null || brut.variant === '' ? null : String(brut.variant).toLowerCase();
-  if (variant !== null && !schema.variantes.includes(variant)) {
-    throw new Error(`Détail inconnu : « ${brut.variant} ». Détails acceptés : ${schema.variantes.filter(Boolean).join(', ')}`);
+  const demandes = Array.isArray(brut.details)
+    ? brut.details
+    : (brut.variant ? [brut.variant] : []);
+  const details = [];
+  for (const item of demandes) {
+    if (details.length >= 2) break;
+    const nom = String(item || '').toLowerCase().trim();
+    if (!nom) continue;
+    if (!schema.variantes.includes(nom)) {
+      throw new Error(`Décor inconnu : « ${item} ». Décors acceptés : ${schema.variantes.filter(Boolean).join(', ')}`);
+    }
+    if (!details.includes(nom)) details.push(nom);
   }
+  const variant = details[0] || null;
   const note = String(brut.note || '').trim().slice(0, 240);
   if (note.length < 3) throw new Error('La note de la case est trop courte');
 
@@ -75,7 +89,7 @@ export function valideCase(brut, schema = CATALOGUE) {
     }
     interactions.push(interaction);
   }
-  return { type, variant, note, interactions };
+  return { type, variant, details, note, interactions };
 }
 
 export async function genereCase({ intention, cle, contexte = null, modele = 'deepseek/deepseek-v4.1-flash', fetchImpl = fetch, schema = CATALOGUE }) {
