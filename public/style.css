@@ -9,7 +9,7 @@ body { margin: 0; }
 main { max-width: 1060px; margin: auto; padding: 48px 20px; }
 .hero { padding-top: 7vh; }
 .eyebrow { color: #79ffe1; text-transform: uppercase; letter-spacing: .16em; font-size: .78rem; }
-h1 { font-size: clamp(2.4rem, 7vw, 5.5rem); line-height: .95; margin: .2em 0; }
+h1 { font-size: clamp(2.2rem, 6vw, 4.5rem); line-height: .98; margin: .2em 0; }
 h2 { margin-bottom: .5rem; font-size: clamp(1.6rem, 3vw, 2.4rem); }
 h3 { margin-bottom: .45rem; }
 .title-true { color: #79ffe1; }
@@ -34,6 +34,15 @@ h3 { margin-bottom: .45rem; }
   color: #d4deed;
   font-size: 1.05rem;
   line-height: 1.65;
+}
+.model-note, .identity-note {
+  border-left: 3px solid #79ffe1;
+  padding-left: .9rem;
+  color: #d7fff4 !important;
+}
+.identity-note {
+  border-left-color: #9ecbff;
+  color: #d8e8ff !important;
 }
 a { color: #9ecbff; }
 .lede { max-width: 720px; font-size: 1.15rem; line-height: 1.55; color: #cbd7ea; }

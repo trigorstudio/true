@@ -31,10 +31,15 @@ export async function reviewContribution(contribution, options = {}) {
   const road = evaluateGreenLane(contribution, analyses, policy);
   const reputation = { ...initialReputation(contribution.author?.id), ...(contribution.reputation || options.reputation || {}) };
   const witnessToken = policy.escalation?.witnessToken || 'TRUE-WITNESS-OK';
-  const model = chooseReviewer(policy.escalation?.reviewerModels || [], options.random) || 'openai/gpt-4.1-mini';
+  const verificationModels = policy.escalation?.verificationModels;
+  const fallbackModel = chooseReviewer(policy.escalation?.reviewerModels || [], options.random) || 'deepseek/deepseek-v4.1-flash';
+  const model = verificationModels ? `${verificationModels.decision} + ${verificationModels.critic}` : fallbackModel;
   const reviewer = options.reviewer || new OpenRouterReviewer({
     key: options.openRouterKey,
-    model,
+    model: fallbackModel,
+    criticModel: verificationModels?.critic,
+    decisionModel: verificationModels?.decision,
+    approveThreshold: policy.escalation?.approveThreshold,
     fetcher: options.fetcher
   });
 

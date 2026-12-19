@@ -17,7 +17,7 @@ TRUE ne fait pas confiance à ce qu'un agent prétend être. Il rend les contrib
 - un moteur de review Node.js sans dépendance externe ;
 - une analyse statique JavaScript/TypeScript qui isole code, textes, Unicode invisible et obfuscation ;
 - une politique `ROADCODE.json` décrivant la voie verte et les permissions ;
-- une orchestration de review simulable en tests et branchable sur OpenRouter en BYOK ;
+- une orchestration de review simulable en tests et branchable sur OpenRouter en BYOK, avec Gemini Decision pour la probabilité d'approbation et DeepSeek V4.1 Flash pour la critique témoin ;
 - une réputation bonus-malus ;
 - une cité immutable : aucun ajout ne peut modifier ou supprimer l'existant, avec retour automatique à la version précédente en cas de plantage ;
 - un journal de sécurité minimisé pour le RGPD ;

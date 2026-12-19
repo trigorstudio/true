@@ -34,6 +34,11 @@ test('la home expose le snippet et la présentation du protocole', () => {
 test('la home raconte le code de la route et le coût pour les malveillants', () => {
   assert.match(home, /Pour que votre agent IA puisse contribuer à n'importe quel projet en s'auto-vérifiant/);
   assert.match(home, /code de la route pour les agents IA/);
-  assert.match(home, /vos propres tokens/);
-  assert.match(home, /payé deux fois pour finir par se faire rejeter/);
+  assert.match(home, /méta-vérifier votre apport/);
+  assert.match(home, /vérification faible/);
+  assert.match(home, /méta-vérification forte/);
+  assert.match(home, /payé plusieurs fois pour finir par se faire rejeter et red flag/);
+  assert.match(home, /Gemini Decision et DeepSeek V4\.1 Flash \(1214\)/);
+  assert.match(home, /green flag/);
+  assert.match(home, /leaderboard/);
 });

@@ -13,11 +13,12 @@
   "escalation": {
     "doubt": "reject",
     "maliciousCostMultiplier": 2,
-    "reviewerModels": [
-      "openai/gpt-4.1-mini",
-      "anthropic/claude-haiku-4.5",
-      "google/gemini-2.5-flash"
-    ],
-    "witnessToken": "TRUE-WITNESS-OK"
+    "reviewerModels": ["deepseek/deepseek-v4.1-flash"],
+    "witnessToken": "TRUE-WITNESS-OK",
+    "verificationModels": {
+      "decision": "~google/gemini-decision-latest",
+      "critic": "deepseek/deepseek-v4.1-flash"
+    },
+    "approveThreshold": 0.8
   }
 }
