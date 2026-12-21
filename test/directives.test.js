@@ -69,6 +69,31 @@ test('parseDirectives extrait nature, PEGI, drapeaux, priorités et interdiction
   assert.equal(parsed.refus, parsed.interdictions);
 });
 
+test('la permissivité est facultative, normalisée et transmise sans lever les règles obligatoires', () => {
+  const cas = [
+    [null, 'strict', /Strict — .*en cas de doute, refuse/],
+    ['STRÍCTE', 'strict', /Strict — .*en cas de doute, refuse/],
+    ['Strict', 'strict', /Strict — .*en cas de doute, refuse/],
+    ['Modéré', 'modere', /Modéré — .*légèrement ambigus/],
+    ['modere', 'modere', /Modéré — .*légèrement ambigus/],
+    ['MODERATE', 'modere', /Modéré — .*légèrement ambigus/],
+    ['yOlO', 'yolo', /YOLO — .*par défaut/],
+    ['inconnu', 'strict', /Strict — .*en cas de doute, refuse/],
+  ];
+  for (const [valeur, niveau, consigne] of cas) {
+    const markdown = valeur === null ? EXEMPLE_ASSET_BOOK
+      : EXEMPLE_ASSET_BOOK.replace('7 (7+)', `7 (7+)\n- **Permissivité** : ${valeur}`);
+    const directives = parseDirectives(markdown);
+    assert.equal(directives.permissivite, niveau);
+    for (const mode of ['prompt', 'contribution', 'chunk']) {
+      const instructions = instructionsDirectives(null, directives, { mode });
+      assert.match(instructions, consigne);
+      assert.match(instructions, /ne modifie ni la classification PEGI.*interdictions explicites.*sécurité TRUE/);
+      assert.match(instructions, /Violence : interdit/);
+    }
+  }
+});
+
 test('parseDirectives accepte PEGI 18 avec drapeaux autorisés et gère un true.md sans sections de priorités', () => {
   const md = `# Jeu Mature
 
@@ -207,7 +232,7 @@ test('chargeDirectives échoue fermé (directives-unavailable) si GitHub renvoie
 });
 
 test('reviewContribution transmet PEGI, drapeaux, interdictions et règle bouton au critique et au modèle de décision', async () => {
-  const directives = parseDirectives(EXEMPLE_ASSET_BOOK);
+  const directives = EXEMPLE_ASSET_BOOK.replace('7 (7+)', '7 (7+)\n- Permissivité : YOLO');
   const appels = [];
   const fetcher = async (url, options) => {
     const body = JSON.parse(options.body);
@@ -250,6 +275,9 @@ test('reviewContribution transmet PEGI, drapeaux, interdictions et règle bouton
   assert.match(appelCritique.body.messages[0].content, /Interdictions/);
   assert.match(appelDecision.body.questions.approve.instructions, /The Asset Book/);
   assert.match(appelDecision.body.questions.approve.instructions, /bouton « Contribuer avec TRUE protocol »/);
+  assert.match(appelCritique.body.messages[0].content, /Permissivité : YOLO/);
+  assert.match(appelDecision.body.questions.approve.instructions, /Permissivité : YOLO/);
+  assert.doesNotMatch(appelDecision.body.questions.approve.criteria.false, /simplement ambiguës/);
 });
 
 test('consigneFragment et genereFragment incluent la règle universelle du bouton et les directives true.md', async () => {

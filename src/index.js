@@ -2,7 +2,7 @@ import { analyzeContribution } from './static.js';
 import { evaluateGreenLane, escalationCost } from './road.js';
 import { OpenRouterReviewer, chooseReviewer } from './openrouter.js';
 import { initialReputation } from './reputation.js';
-import { instructionsDirectives } from './directives.js';
+import { instructionsDirectives, parseDirectives } from './directives.js';
 
 function normalizeDecision(value) {
   if (value === 'approve' || value === 'approved') return 'approved';
@@ -28,6 +28,8 @@ export function chunksForReview(analyses) {
 
 export async function reviewContribution(contribution, options = {}) {
   const policy = options.policy || {};
+  const directivesBrutes = options.directives || null;
+  const directives = typeof directivesBrutes === 'string' ? parseDirectives(directivesBrutes) : directivesBrutes;
   const analyses = analyzeContribution(contribution);
   const road = evaluateGreenLane(contribution, analyses, policy);
   const reputation = { ...initialReputation(contribution.author?.id), ...(contribution.reputation || options.reputation || {}) };
@@ -40,12 +42,12 @@ export async function reviewContribution(contribution, options = {}) {
     model: fallbackModel,
     criticModel: verificationModels?.critic,
     decisionModel: verificationModels?.decision,
+    permissivite: directives?.permissivite,
     approveThreshold: policy.escalation?.approveThreshold,
     fetcher: options.fetcher
   });
 
   const texts = analyses.flatMap((file) => file.texts.map((text) => ({ ...text, path: file.path })));
-  const directives = options.directives || null;
   const auditMode = options.auditMode || 'contribution';
   const moderationInstructions = instructionsDirectives(
     policy.escalation?.moderationInstructions,

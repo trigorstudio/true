@@ -380,6 +380,13 @@
       pegi.textContent = `PEGI ${data.pegi}+`;
       badges.push(pegi);
     }
+    const niveaux = new Map([['yolo', 'YOLO'], ['modere', 'Modéré'], ['strict', 'Strict']]);
+    if (niveaux.has(data.permissivite)) {
+      const permissivite = document.createElement('span');
+      permissivite.className = `permissivite-badge ${data.permissivite}`;
+      permissivite.textContent = niveaux.get(data.permissivite);
+      badges.push(permissivite);
+    }
     const drapeaux = Array.isArray(data.drapeaux) ? data.drapeaux : [];
     const autorises = drapeaux.filter((d) => d.autorise);
     const interdits = drapeaux.filter((d) => !d.autorise);
@@ -545,6 +552,10 @@
   }
 
   function traiterPublication(response, result) {
+    if (result.decision && result.decision !== 'approved') {
+      setStatus(result.message || 'L’audit n’a pas validé la demande.', 'error');
+      return;
+    }
     if (result.pullRequest) {
       const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
       setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
@@ -696,7 +707,7 @@
         body: JSON.stringify({ projectId, protocol: 'TRUE/0.1', intention, context: contexte, preview: apercuAvant })
       });
       const result = await response.json().catch(() => ({}));
-      if (response.ok && result.preview && result.contribution) {
+      if (response.ok && result.decision === 'approved' && result.preview && result.contribution) {
         afficheApercu(result);
         setStatus(result.message || 'Aperçu prêt : confirmez pour publier ou annulez.', 'ok');
       } else {

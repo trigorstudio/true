@@ -175,7 +175,46 @@ test('la fenêtre reste concise et sans doublon', () => {
   assert.equal(/TRUE audite et valide\./.test(connectPage), false);
 });
 
-test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async () => {
+test('la permissivité apparaît après le PEGI avec la couleur de son niveau', async () => {
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  for (const [permissivite, libelle, couleur] of [
+    ['yolo', 'YOLO', '#86efac'],
+    ['modere', 'Modéré', '#fdba74'],
+    ['strict', 'Strict', '#fca5a5'],
+  ]) {
+    const element = () => ({
+      children: [],
+      get childElementCount() { return this.children.length; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener() {},
+    });
+    const ids = new Map(['repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'directives-zone', 'directives-summary',
+      'directives-badges', 'directives-details'].map((id) => [id, element()]));
+    runInNewContext(connectPageScript, {
+      URLSearchParams,
+      fetch: async () => ({ ok: true, json: async () => ({ pegi: 7, permissivite }) }),
+      window: {
+        location: { search: '?project=publictest_true' },
+        localStorage: { getItem: () => null },
+        sessionStorage: { getItem: () => 'sk-or-test-placeholder' },
+      },
+      document: {
+        getElementById: (id) => ids.get(id),
+        createElement: element,
+        createTextNode: (textContent) => ({ textContent }),
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const [pegi, badge] = ids.get('directives-badges').children;
+    assert.equal(pegi.textContent, 'PEGI 7+');
+    assert.equal(badge.textContent, libelle);
+    assert.equal(badge.className, `permissivite-badge ${permissivite}`);
+    assert.ok(css.includes(`.permissivite-badge.${permissivite} { background: ${couleur}; }`));
+  }
+});
+
+test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async (t) => {
   assert.match(connectPage, /<input id="preview-mode" type="checkbox" checked>/);
   assert.match(connectPage, /id="preview-zone"/);
   assert.match(connectPage, /frame-src blob:/);
@@ -233,6 +272,7 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   const messagesParent = [];
   let fenetreFermee = false;
   let blobCompteur = 0;
+  let refus;
 
   const contributionApercu = {
     cell: { x: 0, y: 0 },
@@ -280,6 +320,7 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
       }
       const body = JSON.parse(options.body);
       appelsFetch.push({ url, body });
+      if (refus) return { ok: true, status: 200, json: async () => refus };
       if (body.preview) {
         return {
           ok: true,
@@ -384,6 +425,39 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   assert.equal(appelsFetch.length, 4);
   assert.equal(appelsFetch[3].body.preview, false);
   assert.equal(fenetreFermee, true);
+
+  const status = ids.get('status');
+  Object.defineProperty(status, 'innerHTML', {
+    set() { assert.fail('Le motif de refus doit rester du texte brut'); },
+  });
+  await t.test('un refus d’audit du prompt s’affiche en rouge sans aperçu', async () => {
+    ids.get('preview-mode').checked = true;
+    await ids.get('preview-mode').trigger('change');
+    refus = { decision: 'rejected', step: 'prompt-audit', preview: true, contribution: contributionApercu,
+      message: 'Le projet interdit les liens vers <exemple.test>.' };
+    await ids.get('work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, refus.message);
+    assert.equal(ids.get('preview-zone').hidden, true);
+  });
+
+  await t.test('un échec d’audit à la confirmation s’affiche en rouge et ne ferme pas la fenêtre', async () => {
+    refus = null;
+    fenetreFermee = false;
+    await ids.get('work').trigger('click');
+    refus = { decision: 'rejected', message: 'Le service d’audit n’a pas répondu de façon exploitable, réessayez.' };
+    await findById(ids.get('preview-zone'), 'confirm-work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, refus.message);
+    assert.equal(fenetreFermee, false);
+  });
+
+  await t.test('un refus sans motif affiche une seule phrase de repli en rouge', async () => {
+    refus = { decision: 'rejected' };
+    await ids.get('work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, 'L’audit n’a pas validé la demande.');
+  });
 });
 
 test('retour OpenRouter OAuth restaure le projet et le prompt même si callback_url perd ses paramètres', async () => {
