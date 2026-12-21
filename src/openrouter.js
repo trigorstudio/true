@@ -33,7 +33,8 @@ export class OpenRouterReviewer {
     criticModel = null,
     decisionModel = null,
     permissivite = 'strict',
-    approveThreshold = 0.8
+    approveThreshold = 0.8,
+    onCall = null
   } = {}) {
     this.key = key;
     this.fetcher = fetcher;
@@ -42,6 +43,12 @@ export class OpenRouterReviewer {
     this.decisionModel = decisionModel;
     this.permissivite = permissivite;
     this.approveThreshold = approveThreshold;
+    this.onCall = typeof onCall === 'function' ? onCall : null;
+  }
+
+  recordCall(entry) {
+    if (!this.onCall) return;
+    try { this.onCall(entry); } catch { /* le journal ne doit jamais bloquer l'audit */ }
   }
 
   async request(endpoint, body) {
@@ -71,10 +78,24 @@ export class OpenRouterReviewer {
     });
     let data = await this.request(CHAT_ENDPOINT, demande(maxTokens));
     let contenu = data.choices?.[0]?.message?.content || '';
+    this.recordCall({
+      kind: 'critic',
+      model,
+      messages,
+      response: contenu,
+      usage: data.usage || null,
+    });
     if (!contenu.trim()) {
       // deuxième chance avec un budget doublé : le plafond a peut-être été mangé
       data = await this.request(CHAT_ENDPOINT, demande(maxTokens * 2));
       contenu = data.choices?.[0]?.message?.content || '';
+      this.recordCall({
+        kind: 'critic',
+        model,
+        messages,
+        response: contenu,
+        usage: data.usage || null,
+      });
     }
     return contenu;
   }
@@ -101,6 +122,14 @@ export class OpenRouterReviewer {
       }
     });
     const answer = data.answers?.approve;
+    this.recordCall({
+      kind: 'decision',
+      model: this.decisionModel,
+      instructions,
+      state,
+      response: answer || null,
+      usage: data.usage || null,
+    });
     if (!answer || answer.type === 'refusal' || typeof answer.noul !== 'number') {
       throw new Error('Gemini Decision sans réponse exploitable');
     }

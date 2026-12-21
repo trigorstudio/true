@@ -139,6 +139,35 @@ export default async function handler(req, res) {
   let contribution = demande.contribution;
   let cellule = null;
   let sceneApercu = [];
+  const trace = {
+    intention: String(demande.intention || contribution?.manifest?.intention || '').trim(),
+    projectId: demande.projectId,
+    repo: projet.repo,
+    calls: [],
+    audits: [],
+  };
+  const enregistreAppel = (step) => (entry) => {
+    trace.calls.push({ step, ...entry });
+  };
+  const enregistreAudit = (step, resultat) => {
+    trace.audits.push({
+      step,
+      decision: resultat.decision,
+      lane: resultat.lane,
+      blockers: resultat.blockers || [],
+      issues: resultat.issues || [],
+      reviews: (resultat.reviews || []).map((r) => ({
+        kind: r.kind,
+        model: r.model,
+        criticModel: r.criticModel,
+        decisionModel: r.decisionModel,
+        decision: r.decision,
+        decisionProbability: r.decisionProbability,
+        riskNotes: r.riskNotes || [],
+        reason: r.reason || '',
+      })),
+    });
+  };
 
   if (!contribution && (!demande.intention || (projet.mode !== 'fragment' && projet.mode !== 'cell'))) {
     return send(res, 400, {
@@ -219,8 +248,9 @@ export default async function handler(req, res) {
           },
           files: [{ path: 'prompt.json', content: textePrompt }],
         },
-        { policy: politique, openRouterKey: cle, directives, auditMode: 'prompt' },
+        { policy: politique, openRouterKey: cle, directives, auditMode: 'prompt', onCall: enregistreAppel('audit-prompt') },
       );
+      enregistreAudit('audit-prompt', auditPrompt);
       if (auditPrompt.decision !== 'approved') {
         return send(res, 200, {
           step: 'prompt-audit',
@@ -232,6 +262,7 @@ export default async function handler(req, res) {
           reviews: (auditPrompt.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
           errors: erreursAuditPubliques(auditPrompt.errors),
           directivesSource: directives.source,
+          trace,
           message: motifRefus(auditPrompt),
         });
       }
@@ -255,10 +286,18 @@ export default async function handler(req, res) {
       });
       let fragment;
       try {
-        fragment = await genereFragment({ intention: demande.intention, cle, contexte, existants, directives });
+        fragment = await genereFragment({
+          intention: demande.intention,
+          cle,
+          contexte,
+          existants,
+          directives,
+          onCall: enregistreAppel('generation'),
+        });
       } catch (error) {
         return send(res, 422, {
           error: 'generation-failed',
+          trace,
           message: `Impossible de construire la contribution : ${error.message}`,
         });
       }
@@ -310,10 +349,17 @@ export default async function handler(req, res) {
 
     if (projet.mode === 'cell') {
       try {
-        cellule = await genereCase({ intention: demande.intention, cle, contexte, directives });
+        cellule = await genereCase({
+          intention: demande.intention,
+          cle,
+          contexte,
+          directives,
+          onCall: enregistreAppel('generation'),
+        });
       } catch (error) {
         return send(res, 422, {
           error: 'generation-failed',
+          trace,
           message: `Impossible de construire la contribution : ${error.message}`,
           note: 'Reformulez votre intention, ou fournissez directement le JSON de la contribution.',
         });
@@ -368,7 +414,9 @@ export default async function handler(req, res) {
       openRouterKey: cle,
       directives,
       auditMode: 'contribution',
+      onCall: enregistreAppel('audit-contribution'),
     });
+    enregistreAudit('audit-contribution', verdict);
 
     if (verdict.decision !== 'approved') {
       return send(res, 200, {
@@ -380,6 +428,7 @@ export default async function handler(req, res) {
         reviews: (verdict.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
         errors: erreursAuditPubliques(verdict.errors),
         directivesSource: directives.source,
+        trace,
         message: motifRefus(verdict),
       });
     }
@@ -394,6 +443,7 @@ export default async function handler(req, res) {
         scene: sceneApercu,
         cellule,
         directivesSource: directives.source,
+        trace,
         message: 'Aperçu prêt : vérifiez le rendu puis confirmez ou annulez l’ajout.',
       });
     }
@@ -420,6 +470,7 @@ export default async function handler(req, res) {
       motif: resultat.motif,
       authentification: authentification.voie,
       directivesSource: directives.source,
+      trace,
       message: resultat.fusionnee
         ? 'Contribution vérifiée par TRUE : pull request créée puis fusionnée.'
         : 'Contribution vérifiée : pull request créée, en attente de relecture humaine.',
