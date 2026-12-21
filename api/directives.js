@@ -61,6 +61,7 @@ export default async function handler(req, res) {
         id: drapeau.id,
         libelle: drapeau.libelle,
         autorise: directives.drapeaux[drapeau.id] === true,
+        ...(directives.drapeaux[drapeau.id] === 'cartoon' ? { niveau: 'cartoon' } : {}),
       })),
       details: {
         nature: directives.nature,

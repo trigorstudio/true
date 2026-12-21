@@ -392,6 +392,35 @@
       .trim();
   }
 
+  const explicationsPegi = new Map([
+    [3, 'Adapté dès 3 ans : contenu très doux, sans scènes effrayantes ni langage grossier.'],
+    [7, 'Adapté dès 7 ans : une action légère et non réaliste peut convenir si les règles du projet l’autorisent.'],
+    [12, 'Adapté dès 12 ans : les thèmes peuvent être plus intenses, dans les limites fixées par le projet.'],
+    [16, 'Adapté dès 16 ans : des thèmes plus mûrs peuvent être admis, selon les règles du projet.'],
+    [18, 'Réservé aux adultes : les règles du projet restent applicables.'],
+  ]);
+  const niveauxPermissivite = new Map([
+    ['yolo', ['YOLO', 'Accueille les idées créatives et ambitieuses, sauf si elles enfreignent les règles obligatoires.']],
+    ['modere', ['Modéré', 'Accepte les idées ludiques ou un peu ambiguës si elles peuvent raisonnablement respecter les règles.']],
+    ['strict', ['Strict', 'Approuve seulement les idées clairement conformes ; en cas de doute, refuse.']],
+  ]);
+  const explicationCartoon = 'Action légère de dessin animé ou d’arcade, sans réalisme, sang ni peur et dans les limites du PEGI.';
+
+  function badgeAvecAide(classe, libelle, explication) {
+    const badge = document.createElement('span');
+    badge.className = classe;
+    badge.textContent = libelle;
+    badge.tabIndex = 0;
+    badge.setAttribute('role', 'group');
+    badge.setAttribute('data-tooltip', explication);
+    badge.setAttribute('aria-label', `${libelle}. ${explication}`);
+    return badge;
+  }
+
+  function statutDrapeau(drapeau) {
+    return drapeau.niveau === 'cartoon' ? 'cartoon' : drapeau.autorise ? 'autorisé' : 'interdit';
+  }
+
   function afficheDirectives(data) {
     if (!directivesZone || !directivesSummary || !directivesBadges || !directivesDetails) return;
     const principale = data.directivePrincipale || data.titre || 'Directives du projet (true.md)';
@@ -399,40 +428,25 @@
     directivesSummary.title = principale;
 
     const badges = [];
-    if (Number.isInteger(data.pegi)) {
-      const pegi = document.createElement('span');
-      pegi.className = 'pegi-badge';
-      pegi.textContent = `PEGI ${data.pegi}+`;
-      badges.push(pegi);
+    if (explicationsPegi.has(data.pegi)) {
+      badges.push(badgeAvecAide('pegi-badge', `PEGI ${data.pegi}+`, explicationsPegi.get(data.pegi)));
     }
-    const niveaux = new Map([['yolo', 'YOLO'], ['modere', 'Modéré'], ['strict', 'Strict']]);
-    if (niveaux.has(data.permissivite)) {
-      const permissivite = document.createElement('span');
-      permissivite.className = `permissivite-badge ${data.permissivite}`;
-      permissivite.textContent = niveaux.get(data.permissivite);
-      badges.push(permissivite);
+    const niveau = niveauxPermissivite.get(data.permissivite);
+    if (niveau) {
+      badges.push(badgeAvecAide(`permissivite-badge ${data.permissivite}`, ...niveau));
     }
     const drapeaux = Array.isArray(data.drapeaux) ? data.drapeaux : [];
-    const autorises = drapeaux.filter((d) => d.autorise);
-    const interdits = drapeaux.filter((d) => !d.autorise);
-    if (autorises.length) {
-      for (const drapeau of autorises) {
-        const pill = document.createElement('span');
-        pill.className = 'flag-badge ok';
-        pill.textContent = `✓ ${drapeau.libelle}`;
-        badges.push(pill);
+    if (drapeaux.length) {
+      const resume = drapeaux.map((d) => `${d.libelle} : ${statutDrapeau(d)}`).join('\n');
+      const autorises = drapeaux.filter((d) => statutDrapeau(d) === 'autorisé').length;
+      badges.push(badgeAvecAide(`flag-badge ${autorises ? 'ok' : 'off'}`,
+        `${autorises}/${drapeaux.length} drapeaux autorisés`, resume));
+      for (const drapeau of drapeaux.filter((d) => statutDrapeau(d) !== 'interdit')) {
+        const cartoon = drapeau.niveau === 'cartoon';
+        badges.push(badgeAvecAide(`flag-badge ${cartoon ? 'cartoon' : 'ok'}`,
+          cartoon ? `${drapeau.libelle} : cartoon` : `✓ ${drapeau.libelle}`,
+          cartoon ? explicationCartoon : `${drapeau.libelle} : autorisé dans les limites du PEGI.`));
       }
-      if (interdits.length) {
-        const reste = document.createElement('span');
-        reste.className = 'flag-badge off';
-        reste.textContent = `✕ ${interdits.length} interdit${interdits.length > 1 ? 's' : ''}`;
-        badges.push(reste);
-      }
-    } else if (drapeaux.length) {
-      const aucun = document.createElement('span');
-      aucun.className = 'flag-badge off';
-      aucun.textContent = `0/${drapeaux.length} drapeaux autorisés`;
-      badges.push(aucun);
     }
     directivesBadges.replaceChildren(...badges);
 
@@ -442,8 +456,10 @@
       grille.className = 'directives-flags-all';
       for (const drapeau of drapeaux) {
         const item = document.createElement('span');
-        item.className = `flag-badge ${drapeau.autorise ? 'ok' : 'off'}`;
-        item.textContent = `${drapeau.autorise ? '✓' : '✕'} ${drapeau.libelle}`;
+        const statut = statutDrapeau(drapeau);
+        item.className = `flag-badge ${statut === 'cartoon' ? 'cartoon' : drapeau.autorise ? 'ok' : 'off'}`;
+        item.textContent = statut === 'cartoon'
+          ? `${drapeau.libelle} : cartoon` : `${drapeau.autorise ? '✓' : '✕'} ${drapeau.libelle}`;
         grille.append(item);
       }
       blocs.push(grille);

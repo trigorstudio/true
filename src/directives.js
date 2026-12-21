@@ -147,8 +147,9 @@ function parseClassification(lignes) {
 
     const idDrapeau = trouveDrapeau(cle);
     if (idDrapeau) {
-      const bool = parseBooleen(valeur);
-      if (bool !== null) drapeaux[idDrapeau] = bool;
+      const niveau = idDrapeau === 'violence' && normaliseTexte(valeur) === 'cartoon'
+        ? 'cartoon' : parseBooleen(valeur);
+      if (niveau !== null) drapeaux[idDrapeau] = niveau;
     }
   }
 
@@ -213,8 +214,10 @@ export function parseDirectives(markdown) {
     manquants.push('classification PEGI (3, 7, 12, 16 ou 18)');
   }
   for (const drapeau of DRAPEAUX_CONTENU) {
-    if (typeof drapeaux[drapeau.id] !== 'boolean') {
-      manquants.push(`drapeau « ${drapeau.libelle} » (oui/non)`);
+    const niveau = drapeaux[drapeau.id];
+    const violence = drapeau.id === 'violence';
+    if (typeof niveau !== 'boolean' && !(violence && niveau === 'cartoon')) {
+      manquants.push(`drapeau « ${drapeau.libelle} » (${violence ? 'oui/non/cartoon' : 'oui/non'})`);
     }
   }
 
@@ -263,8 +266,13 @@ function formateClassification(pegi, drapeaux) {
     `- Classification d’âge : PEGI ${pegi} (${pegi}+)`,
   ];
   for (const drapeau of DRAPEAUX_CONTENU) {
-    const autorise = drapeaux[drapeau.id] === true;
-    lignes.push(`- ${drapeau.libelle} : ${autorise ? 'autorisé' : 'interdit'}`);
+    const niveau = drapeaux[drapeau.id];
+    lignes.push(`- ${drapeau.libelle} : ${niveau === 'cartoon' ? 'cartoon' : niveau === true ? 'autorisé' : 'interdit'}`);
+  }
+  if (drapeaux.violence === 'cartoon') {
+    lignes.push(pegi >= 7
+      ? 'Avec « Violence : cartoon », seule l’action fictive, légère et non effrayante est permise : par exemple, des tirs de vaisseaux sur des astéroïdes ou des aliens mignons façon Space Invaders, sans réalisme, sang, blessures visibles ni gore. La violence réaliste, graphique ou effrayante reste interdite, et toute interdiction explicite du projet reste prioritaire.'
+      : 'Avec « Violence : cartoon », la classification PEGI 3 reste prioritaire : n’autorise pas les tirs ou combats d’arcade réservés au PEGI 7 ou plus.');
   }
   return lignes.join('\n');
 }

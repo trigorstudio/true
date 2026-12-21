@@ -613,6 +613,7 @@ test('api/directives renvoie le résumé en 1 ligne, PEGI, drapeaux et détails 
     '- Aucun script.',
   ].join('\n');
 
+  let markdown = trueMd;
   t.mock.method(globalThis, 'fetch', async (url) => {
     assert.equal(url, 'https://api.github.com/repos/trigorstudio/publictest_true/contents/true.md');
     return {
@@ -621,7 +622,7 @@ test('api/directives renvoie le résumé en 1 ligne, PEGI, drapeaux et détails 
       text: async () => JSON.stringify({
         type: 'file',
         sha: 'c'.repeat(40),
-        content: Buffer.from(trueMd, 'utf8').toString('base64'),
+        content: Buffer.from(markdown, 'utf8').toString('base64'),
       }),
     };
   });
@@ -634,6 +635,14 @@ test('api/directives renvoie le résumé en 1 ligne, PEGI, drapeaux et détails 
   assert.equal(res.value.drapeaux.length, 8);
   assert.equal(res.value.directivePrincipale, 'Une page noire collaborative en HTML/CSS.');
   assert.match(res.value.details.secondaires, /Rester léger/);
+
+  markdown = trueMd.replace('Violence : non', 'Violence : cartoon');
+  const resCartoon = mockResponse();
+  await directivesHandler({ method: 'GET', url: '/api/directives?project=publictest_true', headers: {} }, resCartoon);
+  assert.equal(resCartoon.statusCode, 200);
+  assert.equal(resCartoon.value.drapeaux.length, 8);
+  assert.deepEqual(resCartoon.value.drapeaux.find((d) => d.id === 'violence'),
+    { id: 'violence', libelle: 'Violence', autorise: false, niveau: 'cartoon' });
 
   const resInconnu = mockResponse();
   await directivesHandler({ method: 'GET', url: '/api/directives?project=inconnu', headers: {} }, resInconnu);
