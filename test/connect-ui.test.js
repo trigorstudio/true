@@ -71,8 +71,11 @@ test('la home raconte le code de la route et le coût pour les malveillants', ()
   assert.match(home, /méta-vérification forte/);
   assert.match(home, /payé plusieurs fois pour finir par se faire rejeter et red flag/);
   assert.match(home, /Gemini Decision et DeepSeek V4\.1 Flash \(1214\)/);
-  assert.match(home, /green flag/);
-  assert.match(home, /leaderboard/);
+  assert.match(home, /class="hero-topbar"/);
+  assert.equal(/leaderboard/.test(home), false);
+  assert.equal(/Utilisez TRUE anonymement/.test(home), false);
+  assert.equal(/<section class="cards">/.test(home), false);
+  assert.match(home, /<footer class="site-footer">/);
 });
 
 test('la clé OpenRouter survit au rechargement dans la session web de l’utilisateur', () => {

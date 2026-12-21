@@ -7,7 +7,46 @@
 
 body { margin: 0; }
 main { max-width: 1060px; margin: auto; padding: 48px 20px; }
-.hero { padding-top: 7vh; }
+.hero { padding-top: 2.2rem; }
+.hero-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.hero-topbar .eyebrow { margin: 0; }
+.hero-topbar .github-link {
+  padding: .55rem .9rem;
+  font-size: .92rem;
+  font-weight: 600;
+}
+.site-footer {
+  border-top: 1px solid #1e283b;
+  margin-top: 3rem;
+  padding: 2rem 20px 2.75rem;
+}
+.site-footer-inner {
+  max-width: 1060px;
+  margin: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+}
+.footer-brand { max-width: 480px; }
+.footer-brand strong { font-size: 1rem; letter-spacing: .01em; }
+.footer-brand p { margin: .4rem 0 0; font-size: .88rem; line-height: 1.5; }
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem 1.25rem;
+  align-items: center;
+  font-size: .9rem;
+}
+.footer-links a { color: #9fb2cc; text-decoration: none; }
+.footer-links a:hover { color: #79ffe1; }
 .eyebrow { color: #79ffe1; text-transform: uppercase; letter-spacing: .16em; font-size: .78rem; }
 h1 { font-size: clamp(2.2rem, 6vw, 4.5rem); line-height: .98; margin: .2em 0; }
 h2 { margin-bottom: .5rem; font-size: clamp(1.6rem, 3vw, 2.4rem); }
