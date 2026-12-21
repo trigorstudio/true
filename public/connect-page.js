@@ -56,7 +56,7 @@
     setStatus('Clé effacée de ce navigateur.', '');
   }
 
-  const lockIcon = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2" stroke="#79ffe1" stroke-width="2"/><rect x="5" y="10" width="14" height="10" rx="2" fill="#173f34" stroke="#79ffe1" stroke-width="1.5"/><path d="M12 14v2" stroke="#bfffe9" stroke-width="2" stroke-linecap="round"/></svg>';
+  const lockIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2" stroke="#79ffe1" stroke-width="2"/><rect x="5" y="10" width="14" height="10" rx="2" fill="#173f34" stroke="#79ffe1" stroke-width="1.5"/><path d="M12 14v2" stroke="#bfffe9" stroke-width="2" stroke-linecap="round"/></svg>';
   const repoElement = document.getElementById('repo');
   const keyZone = document.getElementById('key-zone');
   const promptElement = document.getElementById('prompt');
@@ -64,8 +64,12 @@
   const statusElement = document.getElementById('status');
   const previewModeInput = document.getElementById('preview-mode');
   const previewModeLabel = document.getElementById('preview-mode-label');
-  const previewModeHelp = document.getElementById('preview-mode-help');
   const previewZone = document.getElementById('preview-zone');
+  const directivesZone = document.getElementById('directives-zone');
+  const directivesSummary = document.getElementById('directives-summary');
+  const directivesBadges = document.getElementById('directives-badges');
+  const directivesDetails = document.getElementById('directives-details');
+  const directivesToggle = document.getElementById('directives-toggle');
 
   let apercuAvant = previewModeInput ? previewModeInput.checked !== false : true;
   let apercuEnAttente = null;
@@ -73,29 +77,24 @@
 
   repoElement.textContent = repo || projectId || 'projet non configuré';
 
-  const LIBELLE_ORIGINE = {
-    session: 'Clé conservée pour cette session — vous n’avez pas à la ressaisir.',
-    navigateur: 'Clé mémorisée sur ce navigateur.',
-  };
-
   function renderKeyZone(editing = false) {
     keyZone.textContent = '';
     if (openRouterKey && !editing) {
+      const barre = document.createElement('div');
+      barre.className = 'secure-key-row';
       const box = document.createElement('button');
       box.type = 'button';
       box.className = 'secure-key-box';
-      box.innerHTML = `${lockIcon}<span><strong>OpenRouter key secured</strong><br>`
-        + `<small>Cliquer pour modifier la clé</small>`
-        + `${origine ? `<br><small class="key-origin">${LIBELLE_ORIGINE[origine] || ''}</small>` : ''}</span>`;
+      box.innerHTML = `${lockIcon}<span><strong>OpenRouter key secured</strong> <small>· Cliquer pour modifier la clé</small></span>`;
       box.addEventListener('click', () => renderKeyZone(true));
-      keyZone.append(box);
 
       const oublierBouton = document.createElement('button');
       oublierBouton.type = 'button';
       oublierBouton.className = 'forget-key';
       oublierBouton.textContent = 'Oublier la clé';
       oublierBouton.addEventListener('click', oublier);
-      keyZone.append(oublierBouton);
+      barre.append(box, oublierBouton);
+      keyZone.append(barre);
       return;
     }
 
@@ -105,7 +104,7 @@
     input.id = 'openrouter-key';
     input.type = 'password';
     input.autocomplete = 'off';
-    input.placeholder = 'sk-or-…';
+    input.placeholder = 'Clé OpenRouter (sk-or-…)';
     input.value = openRouterKey;
     const save = document.createElement('button');
     save.type = 'button';
@@ -120,11 +119,6 @@
     case1.addEventListener('change', () => { memoriser = case1.checked; });
     options.append(case1, document.createTextNode(' Se souvenir de la clé sur ce navigateur'));
 
-    const aide = document.createElement('small');
-    aide.className = 'key-help';
-    aide.textContent = 'Par défaut la clé ne vit que dans cette session : elle disparaît quand '
-      + 'vous fermez l’onglet. Elle reste sur true, jamais transmise au site qui affiche le bouton.';
-
     const saveKey = () => {
       const valeur = input.value.trim();
       if (!valeur) return setStatus('Clé vide : rien à enregistrer.', 'error');
@@ -134,16 +128,14 @@
       openRouterKey = valeur;
       origine = memoriser ? 'navigateur' : 'session';
       ecrireStockage(valeur);
-      setStatus(memoriser
-        ? 'Clé enregistrée pour cette session et mémorisée sur ce navigateur.'
-        : 'Clé enregistrée dans votre session.', 'ok');
+      setStatus(memoriser ? 'Clé mémorisée sur ce navigateur.' : 'Clé enregistrée pour cette session.', 'ok');
       renderKeyZone();
     };
 
     save.addEventListener('click', saveKey);
     input.addEventListener('keydown', (event) => { if (event.key === 'Enter') saveKey(); });
     row.append(input, save);
-    keyZone.append(row, options, aide);
+    keyZone.append(row, options);
     input.focus();
   }
 
@@ -194,13 +186,111 @@
     try {
       const r = await fetch(`/api/cell?repo=${encodeURIComponent(repo)}&x=${cell.x}&y=${cell.y}`);
       const d = await r.json().catch(() => ({}));
-      if (d.libre) zone.textContent = 'Case libre : personne ne l’a encore prise.';
-      else if (d.cellule) {
+      if (d.libre) {
+        zone.textContent = 'Case libre : personne ne l’a encore prise.';
+        zone.hidden = false;
+      } else if (d.cellule) {
         zone.textContent = `Case déjà occupée — ${d.cellule.type || 'case'}`
           + `${d.cellule.variant ? ' / ' + d.cellule.variant : ''}`
           + `${d.cellule.note ? ' : ' + d.cellule.note : ''}. On ne la remplace pas.`;
+        zone.hidden = false;
       }
     } catch (error) { /* silencieux : l'état n'est qu'une aide */ }
+  }
+
+  function nettoieMarkdown(texte) {
+    return String(texte || '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/\*\*/g, '')
+      .replace(/`/g, '')
+      .trim();
+  }
+
+  function afficheDirectives(data) {
+    if (!directivesZone || !directivesSummary || !directivesBadges || !directivesDetails) return;
+    const principale = data.directivePrincipale || data.titre || 'Directives du projet (true.md)';
+    directivesSummary.textContent = principale;
+    directivesSummary.title = principale;
+
+    const badges = [];
+    if (Number.isInteger(data.pegi)) {
+      const pegi = document.createElement('span');
+      pegi.className = 'pegi-badge';
+      pegi.textContent = `PEGI ${data.pegi}+`;
+      badges.push(pegi);
+    }
+    const drapeaux = Array.isArray(data.drapeaux) ? data.drapeaux : [];
+    const autorises = drapeaux.filter((d) => d.autorise);
+    const interdits = drapeaux.filter((d) => !d.autorise);
+    if (autorises.length) {
+      for (const drapeau of autorises) {
+        const pill = document.createElement('span');
+        pill.className = 'flag-badge ok';
+        pill.textContent = `✓ ${drapeau.libelle}`;
+        badges.push(pill);
+      }
+      if (interdits.length) {
+        const reste = document.createElement('span');
+        reste.className = 'flag-badge off';
+        reste.textContent = `✕ ${interdits.length} interdit${interdits.length > 1 ? 's' : ''}`;
+        badges.push(reste);
+      }
+    } else if (drapeaux.length) {
+      const aucun = document.createElement('span');
+      aucun.className = 'flag-badge off';
+      aucun.textContent = `0/${drapeaux.length} drapeaux autorisés`;
+      badges.push(aucun);
+    }
+    directivesBadges.replaceChildren(...badges);
+
+    const blocs = [];
+    if (drapeaux.length) {
+      const grille = document.createElement('div');
+      grille.className = 'directives-flags-all';
+      for (const drapeau of drapeaux) {
+        const item = document.createElement('span');
+        item.className = `flag-badge ${drapeau.autorise ? 'ok' : 'off'}`;
+        item.textContent = `${drapeau.autorise ? '✓' : '✕'} ${drapeau.libelle}`;
+        grille.append(item);
+      }
+      blocs.push(grille);
+    }
+    const sections = [
+      ['Directive principale', data.details?.nature],
+      ['Priorités primordiales', data.details?.primordiales],
+      ['Directives secondaires', data.details?.secondaires],
+      ['Interdictions', data.details?.interdictions],
+    ];
+    for (const [titre, contenu] of sections) {
+      const propre = nettoieMarkdown(contenu);
+      if (!propre) continue;
+      const bloc = document.createElement('div');
+      bloc.className = 'directives-section';
+      const h = document.createElement('strong');
+      h.textContent = titre;
+      const p = document.createElement('p');
+      p.textContent = propre;
+      bloc.append(h, p);
+      blocs.push(bloc);
+    }
+    directivesDetails.replaceChildren(...blocs);
+    directivesDetails.hidden = true;
+    if (directivesToggle) {
+      directivesToggle.hidden = blocs.length === 0;
+      directivesToggle.setAttribute('aria-expanded', 'false');
+      directivesToggle.textContent = '+ Directives';
+    }
+    directivesZone.hidden = false;
+  }
+
+  async function chargeDirectivesProjet() {
+    if (!projectId || !directivesZone || typeof fetch !== 'function') return;
+    try {
+      const r = await fetch(`/api/directives?project=${encodeURIComponent(projectId)}`);
+      if (!r.ok) return;
+      const d = await r.json().catch(() => null);
+      if (d && (d.directivePrincipale || Number.isInteger(d.pegi))) afficheDirectives(d);
+    } catch (error) { /* silencieux : le serveur vérifiera true.md à l'envoi */ }
   }
 
   function libereApercuUrl() {
@@ -223,11 +313,6 @@
     apercuAvant = previewModeInput ? Boolean(previewModeInput.checked) : true;
     if (previewModeLabel) {
       previewModeLabel.textContent = apercuAvant ? 'Aperçu avant ajout' : 'Ajout automatique';
-    }
-    if (previewModeHelp) {
-      previewModeHelp.textContent = apercuAvant
-        ? 'La fenêtre reste ouverte et affiche un aperçu avant de publier.'
-        : 'L’ajout est envoyé et fusionné directement s’il est validé.';
     }
     workButton.textContent = apercuAvant ? 'Voir l’aperçu' : 'Work';
   }
@@ -399,14 +484,18 @@
       if (!apercuAvant) effaceApercu();
     });
   }
+  if (directivesToggle && directivesDetails) {
+    directivesToggle.addEventListener('click', () => {
+      const ouvert = directivesDetails.hidden;
+      directivesDetails.hidden = !ouvert;
+      directivesToggle.setAttribute('aria-expanded', String(ouvert));
+      directivesToggle.textContent = ouvert ? '− Réduire' : '+ Directives';
+    });
+  }
   window.addEventListener?.('beforeunload', libereApercuUrl);
   majModeApercu();
   renderKeyZone();
   afficheContexte();
   afficheEtatCase();
-  if (openRouterKey) {
-    setStatus(origine === 'navigateur'
-      ? 'Clé retrouvée : mémorisée sur ce navigateur.'
-      : 'Clé retrouvée dans votre session.', 'ok');
-  }
+  chargeDirectivesProjet();
 })();

@@ -6,6 +6,9 @@
     },
     "api/work.js": {
       "includeFiles": "policies/**"
+    },
+    "api/directives.js": {
+      "includeFiles": "policies/**"
     }
   },
   "headers": [
