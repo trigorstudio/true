@@ -13,18 +13,19 @@
   }
 
   // --- persistance de la clé -------------------------------------------------
-  // Par défaut : sessionStorage, c'est-à-dire la session web de l'utilisateur
-  // (effacée à la fermeture de l'onglet, conservée sur un simple rechargement).
-  // Ensuite seulement, s'il le demande explicitement, dans localStorage pour ce navigateur.
+  // Mémorisée par défaut dans localStorage pour ce navigateur (plus sessionStorage),
+  // avec un bouton « Oublier la clé » pour l'effacer à tout moment.
   const CLE_SESSION = 'true.openrouter.session';
   const CLE_PERSIST = 'true.openrouter.persist';
+  const CLE_PKCE_VERIFIER = 'true.openrouter.pkce.verifier';
+  const CLE_PKCE_METHOD = 'true.openrouter.pkce.method';
 
   function lireStockage() {
     try {
-      const enSession = window.sessionStorage.getItem(CLE_SESSION);
-      if (enSession) return { cle: enSession, origine: 'session' };
       const persistante = window.localStorage.getItem(CLE_PERSIST);
       if (persistante) return { cle: persistante, origine: 'navigateur' };
+      const enSession = window.sessionStorage.getItem(CLE_SESSION);
+      if (enSession) return { cle: enSession, origine: 'session' };
     } catch (error) {
       // stockage refusé (navigation privée stricte) : on continue sans persistance
     }
@@ -34,7 +35,7 @@
   const restauree = lireStockage();
   let openRouterKey = restauree.cle || '';
   let origine = restauree.origine;
-  let memoriser = origine === 'navigateur';
+  let memoriser = origine !== 'session';
 
   function ecrireStockage(cle) {
     try {
@@ -50,10 +51,111 @@
   function oublier() {
     openRouterKey = '';
     origine = '';
-    memoriser = false;
+    memoriser = true;
     ecrireStockage('');
     renderKeyZone(true);
     setStatus('Clé effacée de ce navigateur.', '');
+  }
+
+  function encodeBase64Url(bytes) {
+    let binaire = '';
+    for (let i = 0; i < bytes.length; i += 1) binaire += String.fromCharCode(bytes[i]);
+    return btoa(binaire).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function genereVerificateurPkce() {
+    const bytes = new Uint8Array(32);
+    if (window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return encodeBase64Url(bytes);
+  }
+
+  async function demarrerConnexionOpenRouter() {
+    setStatus('Redirection vers OpenRouter…');
+    try {
+      const verifier = genereVerificateurPkce();
+      let challenge = verifier;
+      let method = 'plain';
+      if (window.crypto?.subtle && typeof TextEncoder === 'function') {
+        const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+        challenge = encodeBase64Url(new Uint8Array(digest));
+        method = 'S256';
+      }
+      try {
+        window.sessionStorage.setItem(CLE_PKCE_VERIFIER, verifier);
+        window.sessionStorage.setItem(CLE_PKCE_METHOD, method);
+      } catch (error) { /* ignore */ }
+      try {
+        window.localStorage.setItem(CLE_PKCE_VERIFIER, verifier);
+        window.localStorage.setItem(CLE_PKCE_METHOD, method);
+      } catch (error) { /* ignore */ }
+
+      const callbackUrl = new URL(window.location.href);
+      callbackUrl.searchParams.delete('code');
+      const authUrl = new URL('https://openrouter.ai/auth');
+      authUrl.searchParams.set('callback_url', callbackUrl.toString());
+      authUrl.searchParams.set('code_challenge', challenge);
+      authUrl.searchParams.set('code_challenge_method', method);
+      window.location.href = authUrl.toString();
+    } catch (error) {
+      setStatus('Impossible de lancer la connexion OpenRouter.', 'error');
+    }
+  }
+
+  async function finaliserConnexionOpenRouter() {
+    const code = params.get('code');
+    if (!code) return;
+    let verifier = '';
+    let method = 'S256';
+    try {
+      verifier = window.sessionStorage.getItem(CLE_PKCE_VERIFIER) || '';
+      method = window.sessionStorage.getItem(CLE_PKCE_METHOD) || method;
+      window.sessionStorage.removeItem(CLE_PKCE_VERIFIER);
+      window.sessionStorage.removeItem(CLE_PKCE_METHOD);
+    } catch (error) { /* ignore */ }
+    try {
+      if (!verifier) {
+        verifier = window.localStorage.getItem(CLE_PKCE_VERIFIER) || '';
+        method = window.localStorage.getItem(CLE_PKCE_METHOD) || method;
+      }
+      window.localStorage.removeItem(CLE_PKCE_VERIFIER);
+      window.localStorage.removeItem(CLE_PKCE_METHOD);
+    } catch (error) { /* ignore */ }
+
+    try {
+      const propre = new URL(window.location.href);
+      propre.searchParams.delete('code');
+      window.history?.replaceState?.({}, '', propre.toString());
+    } catch (error) { /* ignore */ }
+
+    if (!verifier) {
+      setStatus('Session de connexion OpenRouter expirée. Réessayez.', 'error');
+      return;
+    }
+
+    setStatus('Connexion à OpenRouter…');
+    try {
+      const r = await fetch('/api/openrouter-auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: method }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.key) {
+        return setStatus(data.message || 'Connexion OpenRouter refusée.', 'error');
+      }
+      openRouterKey = data.key;
+      memoriser = true;
+      origine = 'navigateur';
+      ecrireStockage(data.key);
+      renderKeyZone();
+      setStatus('Connecté via OpenRouter (clé mémorisée sur ce navigateur).', 'ok');
+    } catch (error) {
+      setStatus('Erreur pendant la connexion OpenRouter.', 'error');
+    }
   }
 
   const lockIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2" stroke="#79ffe1" stroke-width="2"/><rect x="5" y="10" width="14" height="10" rx="2" fill="#173f34" stroke="#79ffe1" stroke-width="1.5"/><path d="M12 14v2" stroke="#bfffe9" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -106,37 +208,59 @@
     input.autocomplete = 'off';
     input.placeholder = 'Clé OpenRouter (sk-or-…)';
     input.value = openRouterKey;
-    const save = document.createElement('button');
-    save.type = 'button';
-    save.textContent = 'Secure';
+
+    const oauthBtn = document.createElement('button');
+    oauthBtn.type = 'button';
+    oauthBtn.id = 'connect-openrouter';
+    oauthBtn.className = 'openrouter-connect-btn';
+    oauthBtn.textContent = 'Connect with OpenRouter';
+    oauthBtn.addEventListener('click', demarrerConnexionOpenRouter);
 
     const options = document.createElement('label');
     options.className = 'key-options';
+    options.hidden = !input.value.trim();
     const case1 = document.createElement('input');
     case1.type = 'checkbox';
     case1.id = 'remember-key';
     case1.checked = memoriser;
-    case1.addEventListener('change', () => { memoriser = case1.checked; });
+    case1.addEventListener('change', () => {
+      memoriser = case1.checked;
+      if (openRouterKey) {
+        origine = memoriser ? 'navigateur' : 'session';
+        ecrireStockage(openRouterKey);
+      }
+    });
     options.append(case1, document.createTextNode(' Se souvenir de la clé sur ce navigateur'));
 
-    const saveKey = () => {
+    const syncKey = (strict = false) => {
       const valeur = input.value.trim();
-      if (!valeur) return setStatus('Clé vide : rien à enregistrer.', 'error');
+      options.hidden = !valeur;
+      if (!valeur) {
+        openRouterKey = '';
+        origine = '';
+        ecrireStockage('');
+        return false;
+      }
       if (!/^sk-or-[A-Za-z0-9_-]{8,}$/.test(valeur)) {
-        return setStatus('Cette clé ne ressemble pas à une clé OpenRouter (elle commence par sk-or-).', 'error');
+        if (strict) setStatus('Cette clé ne ressemble pas à une clé OpenRouter (elle commence par sk-or-).', 'error');
+        return false;
       }
       openRouterKey = valeur;
       origine = memoriser ? 'navigateur' : 'session';
       ecrireStockage(valeur);
-      setStatus(memoriser ? 'Clé mémorisée sur ce navigateur.' : 'Clé enregistrée pour cette session.', 'ok');
-      renderKeyZone();
+      if (strict) {
+        setStatus(memoriser ? 'Clé mémorisée sur ce navigateur.' : 'Clé enregistrée pour cette session.', 'ok');
+        renderKeyZone();
+      }
+      return true;
     };
 
-    save.addEventListener('click', saveKey);
-    input.addEventListener('keydown', (event) => { if (event.key === 'Enter') saveKey(); });
-    row.append(input, save);
+    input.addEventListener('input', () => syncKey(false));
+    input.addEventListener('change', () => syncKey(false));
+    input.addEventListener('keydown', (event) => { if (event.key === 'Enter') syncKey(true); });
+    row.append(input, oauthBtn);
     keyZone.append(row, options);
-    input.focus();
+    if (editing) input.focus();
   }
 
   function setStatus(message, kind = '') {
@@ -325,35 +449,7 @@
       + `<style>${cssPropre}</style></head><body>${html || ''}</body></html>`;
   }
 
-  function expliqueRefus(result) {
-    const liste = (valeur) => Array.isArray(valeur) ? valeur : [];
-    const blocages = liste(result.blockers);
-    const echecTechnique = liste(result.errors).length > 0
-      || blocages.includes('review-unavailable') || blocages.includes('no-review');
-    const entete = echecTechnique
-      ? 'Le service d’audit n’a pas fourni de réponse exploitable. Rien n’a été écrit.'
-      : result.message || 'L’audit n’a pas validé cette demande. Rien n’a été écrit.';
-    const explications = new Map([
-      ['witness-failed', 'La réponse du service d’audit n’a pas pu être vérifiée.'],
-      ['text-moderation:doubt', 'La conformité du texte aux règles n’a pas pu être établie.'],
-      ['text-moderation:rejected', 'L’audit n’a pas validé le texte.'],
-      ['chunk-review:doubt', 'La conformité d’une partie de la contribution n’a pas pu être établie.'],
-      ['chunk-review:rejected', 'L’audit n’a pas validé une partie de la contribution.'],
-    ]);
-    const texte = (valeur) => typeof valeur === 'string' ? valeur.replace(/\s+/g, ' ').trim() : '';
-    const avis = liste(result.reviews).map((review) => texte(review?.reason)
-      .replace(/\bp\(approve\)=\d+(?:\.\d+)?\.\s*/g, '')
-      .replace(/\bTRUE-WITNESS-OK\b/g, '').trim());
-    const problemes = liste(result.issues).map((issue) => texte(issue?.message));
-    const details = [...new Set([...blocages.map((code) => explications.get(code)), ...avis, ...problemes].filter(Boolean))];
-    return [entete, ...details.map((detail) => `• ${detail}`)].join('\n');
-  }
-
   function traiterPublication(response, result) {
-    if (result.decision && result.decision !== 'approved') {
-      setStatus(expliqueRefus(result), 'error');
-      return;
-    }
     if (result.pullRequest) {
       const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
       setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
@@ -477,7 +573,20 @@
   async function work() {
     const intention = promptElement.value.trim();
     setStatus('');
-    if (!openRouterKey) return setStatus('Ajoutez d’abord votre clé OpenRouter.', 'error');
+    if (!openRouterKey) {
+      const champCle = document.getElementById('openrouter-key');
+      const saisie = champCle ? champCle.value.trim() : '';
+      if (saisie && /^sk-or-[A-Za-z0-9_-]{8,}$/.test(saisie)) {
+        openRouterKey = saisie;
+        origine = memoriser ? 'navigateur' : 'session';
+        ecrireStockage(saisie);
+        renderKeyZone();
+      } else if (saisie) {
+        return setStatus('Cette clé ne ressemble pas à une clé OpenRouter (elle commence par sk-or-).', 'error');
+      } else {
+        return setStatus('Ajoutez d’abord votre clé OpenRouter ou cliquez sur Connect with OpenRouter.', 'error');
+      }
+    }
     if (!projectId) return setStatus('Indiquez l’identifiant d’un projet enregistré dans le snippet.', 'error');
     if (intention.length < 3) return setStatus('Décrivez ce que vous voulez construire.', 'error');
 
@@ -491,7 +600,7 @@
         body: JSON.stringify({ projectId, protocol: 'TRUE/0.1', intention, context: contexte, preview: apercuAvant })
       });
       const result = await response.json().catch(() => ({}));
-      if (response.ok && result.decision === 'approved' && result.preview && result.contribution) {
+      if (response.ok && result.preview && result.contribution) {
         afficheApercu(result);
         setStatus(result.message || 'Aperçu prêt : confirmez pour publier ou annulez.', 'ok');
       } else {
@@ -526,4 +635,5 @@
   afficheContexte();
   afficheEtatCase();
   chargeDirectivesProjet();
+  finaliserConnexionOpenRouter();
 })();

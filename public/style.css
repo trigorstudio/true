@@ -160,18 +160,18 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   margin-bottom: .65rem;
 }
 .connect-shell h1 {
-  font-size: 1.25rem;
+  font-size: 1.08rem;
   line-height: 1.1;
   margin: 0;
   white-space: nowrap;
 }
 .repo-badge {
-  font-size: .76rem;
+  font-size: .74rem;
   color: #79ffe1;
   background: #0e241f;
   border: 1px solid #245747;
   border-radius: 6px;
-  padding: .18rem .5rem;
+  padding: .16rem .45rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -285,9 +285,23 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   line-height: 1.4;
   resize: vertical;
 }
-.key-row { display: flex; gap: .45rem; }
-.key-row input { flex: 1; margin: 0; padding: .5rem .65rem; font-size: .85rem; }
-.key-row button { padding: .5rem .8rem; font-size: .84rem; }
+.key-row { display: flex; align-items: center; gap: .45rem; }
+.key-row input { flex: 1; min-width: 0; margin: 0; padding: .48rem .6rem; font-size: .82rem; }
+.openrouter-connect-btn {
+  flex: none;
+  margin: 0;
+  padding: .48rem .7rem;
+  border-radius: 8px;
+  border: 1px solid #35688f;
+  background: linear-gradient(180deg, #17304d, #112238);
+  color: #e9f4ff;
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.openrouter-connect-btn:hover { border-color: #79ffe1; color: #79ffe1; }
+.key-options[hidden] { display: none; }
 .ctx-zone { margin: .25rem 0 .45rem; }
 .ctx-title { margin: 0 0 .25rem; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: #7f93a8; }
 .ctx-chips { display: flex; flex-wrap: wrap; gap: .3rem; }

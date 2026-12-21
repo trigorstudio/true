@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Work with TRUE</title>
+  <title>Work with TRUE protocol</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="connect-page">
 <main class="connect-shell">
   <header class="connect-head">
-    <h1>Work with TRUE</h1>
+    <h1>Work with TRUE protocol</h1>
     <span id="repo" class="repo-badge">projet non configuré</span>
   </header>
 
@@ -28,8 +28,7 @@
   <div id="ctx-zone" class="ctx-zone" hidden></div>
   <p id="ctx-state" class="ctx-state" hidden aria-live="polite"></p>
 
-  <label class="field-label" for="prompt">Ce que vous voulez construire</label>
-  <textarea id="prompt" placeholder="Décrivez votre ajout…"></textarea>
+  <textarea id="prompt" aria-label="Ce que vous voulez construire" placeholder="Décrivez votre ajout…"></textarea>
 
   <div class="connect-actions">
     <label class="toggle-switch" for="preview-mode">
