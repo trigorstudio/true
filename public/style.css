@@ -64,6 +64,13 @@ a { color: #9ecbff; }
   cursor: pointer;
 }
 .button.primary { border-color: #69f0c8; background: #173f34; }
+.github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+.github-icon { flex: 0 0 auto; }
+.snippet-hint { margin: .35rem 0 .8rem; font-size: .88rem; }
 nav { display: flex; gap: 1rem; align-items: center; margin: 2rem 0 3rem; }
 
 .integration-preview, .how-it-works {

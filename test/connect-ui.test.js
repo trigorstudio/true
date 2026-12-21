@@ -37,8 +37,12 @@ test('la home expose le snippet et la présentation du protocole', () => {
   assert.match(home, /Pay to contribute/);
   assert.match(home, /TRUE protocol:/);
   assert.match(home, /Transparent Review,<br>User Evaluation/);
-  assert.match(home, /Ajoutez ça à votre projet/);
-  assert.match(home, /true-connect project="VOTRE_PROJET"/);
+  assert.match(home, /Ajoutez ce widget à votre projet/);
+  assert.match(home, /true-connect project="ID_PROJET_TRUE"/);
+  assert.match(home, /github-icon/);
+  assert.equal(/Essayer la démo/.test(home), false);
+  assert.equal(/Preview intégration/.test(home), false);
+  assert.equal(/Le bouton TRUE pour votre projet/.test(home), false);
   assert.match(home, /Comment ça marche/);
   assert.match(home, /vérification simple/);
   assert.match(home, /vérification poussée/);
@@ -46,8 +50,9 @@ test('la home expose le snippet et la présentation du protocole', () => {
 });
 
 test('la home raconte le code de la route et le coût pour les malveillants', () => {
-  assert.match(home, /Permet à n'importe qui de contribuer à votre projet avec son agent IA/);
-  assert.match(home, /Le contributeur paie pour vous l'audit de sécurité de son apport/);
+  assert.match(home, /Ajoutez TRUE à votre projet pour permettre à n'importe qui d'y contribuer en payant lui même son audit/);
+  assert.equal(/Le contributeur paie pour vous l'audit de sécurité de son apport/.test(home), false);
+  assert.match(home, /vérification à l'input ET à l'output/);
   assert.match(home, /code de la route pour les agents IA/);
   assert.match(home, /méta-vérifier votre apport/);
   assert.match(home, /vérification faible/);
