@@ -1,5 +1,34 @@
 (() => {
+  const CLE_SESSION = 'true.openrouter.session';
+  const CLE_PERSIST = 'true.openrouter.persist';
+  const CLE_PKCE_VERIFIER = 'true.openrouter.pkce.verifier';
+  const CLE_PKCE_METHOD = 'true.openrouter.pkce.method';
+  const CLE_PKCE_RETURN = 'true.openrouter.pkce.return';
+
   const params = new URLSearchParams(window.location.search);
+  let promptRestaure = '';
+  if (params.get('code')) {
+    let brut = '';
+    try {
+      brut = window.sessionStorage.getItem(CLE_PKCE_RETURN) || '';
+      window.sessionStorage.removeItem(CLE_PKCE_RETURN);
+    } catch (error) { /* ignore */ }
+    try {
+      if (!brut) brut = window.localStorage.getItem(CLE_PKCE_RETURN) || '';
+      window.localStorage.removeItem(CLE_PKCE_RETURN);
+    } catch (error) { /* ignore */ }
+    if (brut) {
+      try {
+        const etat = JSON.parse(brut);
+        const origParams = new URLSearchParams(etat.search || '');
+        for (const [k, v] of origParams.entries()) {
+          if (k !== 'code' && !params.has(k)) params.set(k, v);
+        }
+        if (typeof etat.prompt === 'string') promptRestaure = etat.prompt;
+      } catch (error) { /* ignore */ }
+    }
+  }
+
   const repoHistorique = 'trigorstudio/publictest_true';
   const projectId = params.get('project')
     || (params.get('repo')?.toLowerCase() === repoHistorique ? 'publictest_true' : '');
@@ -15,10 +44,6 @@
   // --- persistance de la clé -------------------------------------------------
   // Mémorisée par défaut dans localStorage pour ce navigateur (plus sessionStorage),
   // avec un bouton « Oublier la clé » pour l'effacer à tout moment.
-  const CLE_SESSION = 'true.openrouter.session';
-  const CLE_PERSIST = 'true.openrouter.persist';
-  const CLE_PKCE_VERIFIER = 'true.openrouter.pkce.verifier';
-  const CLE_PKCE_METHOD = 'true.openrouter.pkce.method';
 
   function lireStockage() {
     try {
@@ -84,21 +109,28 @@
         challenge = encodeBase64Url(new Uint8Array(digest));
         method = 'S256';
       }
+      const etatRetour = JSON.stringify({
+        search: window.location.search || '',
+        prompt: promptElement ? promptElement.value : '',
+      });
       try {
         window.sessionStorage.setItem(CLE_PKCE_VERIFIER, verifier);
         window.sessionStorage.setItem(CLE_PKCE_METHOD, method);
+        window.sessionStorage.setItem(CLE_PKCE_RETURN, etatRetour);
       } catch (error) { /* ignore */ }
       try {
         window.localStorage.setItem(CLE_PKCE_VERIFIER, verifier);
         window.localStorage.setItem(CLE_PKCE_METHOD, method);
+        window.localStorage.setItem(CLE_PKCE_RETURN, etatRetour);
       } catch (error) { /* ignore */ }
 
       const callbackUrl = new URL(window.location.href);
-      callbackUrl.searchParams.delete('code');
+      callbackUrl.search = '';
       const authUrl = new URL('https://openrouter.ai/auth');
       authUrl.searchParams.set('callback_url', callbackUrl.toString());
       authUrl.searchParams.set('code_challenge', challenge);
       authUrl.searchParams.set('code_challenge_method', method);
+      authUrl.searchParams.set('key_label', 'TRUE protocol');
       window.location.href = authUrl.toString();
     } catch (error) {
       setStatus('Impossible de lancer la connexion OpenRouter.', 'error');
@@ -127,7 +159,10 @@
 
     try {
       const propre = new URL(window.location.href);
-      propre.searchParams.delete('code');
+      propre.search = '';
+      for (const [k, v] of params.entries()) {
+        if (k !== 'code') propre.searchParams.set(k, v);
+      }
       window.history?.replaceState?.({}, '', propre.toString());
     } catch (error) { /* ignore */ }
 
@@ -630,6 +665,9 @@
     });
   }
   window.addEventListener?.('beforeunload', libereApercuUrl);
+  if (promptRestaure && promptElement && !promptElement.value) {
+    promptElement.value = promptRestaure;
+  }
   majModeApercu();
   renderKeyZone();
   afficheContexte();
