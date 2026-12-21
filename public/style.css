@@ -183,21 +183,18 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   padding: .5rem .65rem;
   margin-bottom: .65rem;
 }
-.directives-top {
+.directives-summary {
+  margin: 0;
+  font-size: .8rem;
+  line-height: 1.38;
+  color: #dce6f5;
+}
+.directives-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: .5rem;
-}
-.directives-summary {
-  margin: 0;
-  font-size: .82rem;
-  color: #dce6f5;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 1;
-  min-width: 0;
+  gap: .45rem;
+  margin-top: .45rem;
 }
 .directives-toggle {
   flex: none;
@@ -216,7 +213,6 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   flex-wrap: wrap;
   align-items: center;
   gap: .3rem;
-  margin-top: .4rem;
 }
 .pegi-badge {
   font-size: .72rem;

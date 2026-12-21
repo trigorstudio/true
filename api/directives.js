@@ -13,7 +13,7 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
-export function resumeUneLigne(texte, max = 140) {
+export function resumeUneLigne(texte) {
   const propre = String(texte || '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[*_`#>]/g, '')
@@ -22,8 +22,7 @@ export function resumeUneLigne(texte, max = 140) {
     .trim();
   if (!propre) return '';
   const premierePhrase = propre.split(/(?<=[.!?])\s+/)[0] || propre;
-  const base = premierePhrase.length >= 24 ? premierePhrase : propre;
-  return base.length > max ? `${base.slice(0, max - 1).trimEnd()}…` : base;
+  return premierePhrase.length >= 24 ? premierePhrase : propre;
 }
 
 export default async function handler(req, res) {

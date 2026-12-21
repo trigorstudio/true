@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import workHandler from '../api/work.js';
-import directivesHandler from '../api/directives.js';
+import directivesHandler, { resumeUneLigne } from '../api/directives.js';
 
 function mockResponse() {
   return {
@@ -593,4 +593,7 @@ test('api/directives renvoie le résumé en 1 ligne, PEGI, drapeaux et détails 
   await directivesHandler({ method: 'GET', url: '/api/directives?project=inconnu', headers: {} }, resInconnu);
   assert.equal(resInconnu.statusCode, 400);
   assert.equal(resInconnu.value.error, 'unknown-project');
+
+  const longue = 'Une page noire collaborative servant de banc d’essai public pour le protocole TRUE : n’importe qui peut y ajouter des éléments visuels et créatifs en HTML et CSS qui cohabitent sur la toile commune.';
+  assert.equal(resumeUneLigne(longue), longue);
 });
