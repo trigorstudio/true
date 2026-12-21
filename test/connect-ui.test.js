@@ -16,8 +16,11 @@ test('le snippet embarqué ouvre une fenêtre TRUE au lieu de saisir la clé sur
   assert.equal(connectEmbed.includes('x-openrouter-key'), false);
 });
 
-test('la fenêtre connect hébergée contient la saisie sécurisée et le bouton Work', () => {
-  assert.match(connectPage, /Cette fenêtre est hébergée par TRUE/);
+test('la fenêtre connect hébergée est compacte, sans texte inutile, avec directives, clé et bouton Work', () => {
+  assert.match(connectEmbed, /width=500,height=460/);
+  assert.equal(/Cette fenêtre est hébergée par TRUE/.test(connectPage), false, 'pas de paragraphe explicatif inutile');
+  assert.match(connectPage, /id="directives-zone"/);
+  assert.match(connectPage, /id="directives-toggle"/);
   assert.match(connectPage, /id="prompt"/);
   assert.match(connectPage, /id="work"/);
   assert.match(connectPageScript, /OpenRouter key secured/);
@@ -157,10 +160,10 @@ test('le bouton dit « Contribuer », pas « Connect »', () => {
   assert.equal(/Connect with TRUE protocol/.test(connectEmbed), false);
 });
 
-test('la fenêtre ne répète plus deux fois la même phrase', () => {
-  assert.match(connectPage, /TRUE audite et valide\./);
+test('la fenêtre reste concise et sans doublon', () => {
   assert.match(connectPageScript, /Construction et audit…/);
   assert.equal(/vérification TRUE puis pull request/.test(connectPageScript), false);
+  assert.equal(/TRUE audite et valide\./.test(connectPage), false);
 });
 
 test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async () => {
@@ -207,10 +210,13 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
 
   const ids = new Map([
     'repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state',
-    'preview-mode', 'preview-mode-label', 'preview-mode-help', 'preview-zone',
+    'preview-mode', 'preview-mode-label', 'preview-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
   ].map((id) => [id, element('div')]));
   ids.get('preview-mode').checked = true;
   ids.get('preview-zone').hidden = true;
+  ids.get('directives-zone').hidden = true;
+  ids.get('directives-details').hidden = true;
   ids.get('prompt').value = 'Ajoute des étoiles';
 
   const appelsFetch = [];
@@ -239,7 +245,30 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
       revokeObjectURL(url) { blobsRevoques.push(url); },
     },
     setTimeout(fn) { fn(); },
-    fetch: async (url, options) => {
+    fetch: async (url, options = {}) => {
+      if (String(url).startsWith('/api/directives')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            projectId: 'publictest_true',
+            repo: 'trigorstudio/publictest_true',
+            titre: 'Page noire',
+            directivePrincipale: 'Une page noire collaborative pour des ajouts HTML/CSS.',
+            pegi: 7,
+            drapeaux: [
+              { id: 'grossierete', libelle: 'Grossièretés', autorise: false },
+              { id: 'violence', libelle: 'Violence', autorise: false },
+            ],
+            details: {
+              nature: 'Une page noire collaborative.',
+              primordiales: '- On ajoute, on ne supprime pas.',
+              secondaires: '- Privilégier des créations légères.',
+              interdictions: '- Aucun script.',
+            },
+          }),
+        };
+      }
       const body = JSON.parse(options.body);
       appelsFetch.push({ url, body });
       if (body.preview) {
@@ -280,6 +309,19 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
       createTextNode: (textContent) => ({ textContent }),
     },
   });
+
+  // Directives chargées en 1 ligne + PEGI/drapeaux + panneau dépliable
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ids.get('directives-zone').hidden, false);
+  assert.equal(ids.get('directives-summary').textContent, 'Une page noire collaborative pour des ajouts HTML/CSS.');
+  assert.equal(ids.get('directives-badges').children[0].textContent, 'PEGI 7+');
+  assert.equal(ids.get('directives-badges').children[1].textContent, '0/2 drapeaux autorisés');
+  assert.equal(ids.get('directives-details').hidden, true);
+  await ids.get('directives-toggle').trigger('click');
+  assert.equal(ids.get('directives-details').hidden, false);
+  assert.equal(ids.get('directives-toggle').attributes.get('aria-expanded'), 'true');
+  await ids.get('directives-toggle').trigger('click');
+  assert.equal(ids.get('directives-details').hidden, true);
 
   // Par défaut : aperçu avant ajout
   assert.equal(ids.get('preview-mode-label').textContent, 'Aperçu avant ajout');

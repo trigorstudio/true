@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import workHandler from '../api/work.js';
+import directivesHandler from '../api/directives.js';
 
 function mockResponse() {
   return {
@@ -542,4 +543,54 @@ test('api/work confirme et publie une contribution issue d’un aperçu sans la 
   assert.equal(appelsGeneration, 0, 'la confirmation ne doit pas régénérer la contribution');
   assert.equal(res.value.fusionnee, true);
   assert.equal(res.value.pullRequest.numero, 7);
+});
+
+test('api/directives renvoie le résumé en 1 ligne, PEGI, drapeaux et détails du true.md', async (t) => {
+  const trueMd = [
+    '# Page noire',
+    '## Nature du projet',
+    'Une **page noire** collaborative en HTML/CSS. Autre phrase.',
+    '## Public et modération',
+    '- PEGI : 7',
+    '- Grossièretés : non',
+    '- Violence : non',
+    '- Peur / horreur : non',
+    '- Sexualisation : non',
+    '- Pornographie : non',
+    '- Drogues / alcool : non',
+    '- Jeux d’argent : non',
+    '- Discrimination / haine : non',
+    '## Priorités primordiales',
+    '- On ajoute, on ne supprime pas.',
+    '## Priorités secondaires',
+    '- Rester léger.',
+    '## Interdictions',
+    '- Aucun script.',
+  ].join('\n');
+
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, 'https://api.github.com/repos/trigorstudio/publictest_true/contents/true.md');
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        type: 'file',
+        sha: 'c'.repeat(40),
+        content: Buffer.from(trueMd, 'utf8').toString('base64'),
+      }),
+    };
+  });
+
+  const res = mockResponse();
+  await directivesHandler({ method: 'GET', url: '/api/directives?project=publictest_true', headers: {} }, res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.value));
+  assert.equal(res.value.pegi, 7);
+  assert.equal(res.value.drapeaux.length, 8);
+  assert.equal(res.value.directivePrincipale, 'Une page noire collaborative en HTML/CSS.');
+  assert.match(res.value.details.secondaires, /Rester léger/);
+
+  const resInconnu = mockResponse();
+  await directivesHandler({ method: 'GET', url: '/api/directives?project=inconnu', headers: {} }, resInconnu);
+  assert.equal(resInconnu.statusCode, 400);
+  assert.equal(resInconnu.value.error, 'unknown-project');
 });

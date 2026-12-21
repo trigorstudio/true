@@ -9,32 +9,35 @@
 </head>
 <body class="connect-page">
 <main class="connect-shell">
-  <p class="eyebrow">TRUE protocol</p>
-  <h1>Work with TRUE</h1>
-  <p class="muted">Projet cible : <strong id="repo">repo non configuré</strong></p>
-  <p class="muted">Cette fenêtre est hébergée par TRUE, pas par le site qui affiche le bouton. Votre clé OpenRouter reste dans cette fenêtre et sert seulement à payer les appels de cette session.</p>
+  <header class="connect-head">
+    <h1>Work with TRUE</h1>
+    <span id="repo" class="repo-badge">projet non configuré</span>
+  </header>
 
-  <label class="field-label" for="openrouter-key">Clé OpenRouter</label>
-  <div id="key-zone"></div>
+  <section id="directives-zone" class="directives-bar" hidden aria-live="polite">
+    <div class="directives-top">
+      <p id="directives-summary" class="directives-summary"></p>
+      <button id="directives-toggle" class="directives-toggle" type="button" aria-expanded="false">Directives</button>
+    </div>
+    <div id="directives-badges" class="directives-badges"></div>
+    <div id="directives-details" class="directives-details" hidden></div>
+  </section>
+
+  <div id="key-zone" class="key-zone"></div>
 
   <div id="ctx-zone" class="ctx-zone" hidden></div>
-  <p id="ctx-state" class="ctx-state" aria-live="polite"></p>
+  <p id="ctx-state" class="ctx-state" hidden aria-live="polite"></p>
 
   <label class="field-label" for="prompt">Ce que vous voulez construire</label>
-  <textarea id="prompt" placeholder="Décrivez librement ce que vous voulez apporter au projet…"></textarea>
+  <textarea id="prompt" placeholder="Décrivez votre ajout…"></textarea>
 
-  <div class="mode-toggle" role="group" aria-label="Mode d’ajout">
+  <div class="connect-actions">
     <label class="toggle-switch" for="preview-mode">
       <input id="preview-mode" type="checkbox" checked>
       <span class="toggle-track" aria-hidden="true"></span>
       <span id="preview-mode-label" class="toggle-label">Aperçu avant ajout</span>
     </label>
-    <small id="preview-mode-help" class="mode-help">La fenêtre reste ouverte et affiche un aperçu avant de publier.</small>
-  </div>
-
-  <div class="connect-actions">
     <button id="work" class="work-button" type="button">Work</button>
-    <span class="muted">TRUE audite et valide.</span>
   </div>
   <div id="status" class="status" aria-live="polite"></div>
   <section id="preview-zone" class="preview-zone" hidden aria-live="polite"></section>
