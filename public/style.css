@@ -893,6 +893,36 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
 }
 .cancel-button:hover { border-color: #ff9c9c; color: #ff9c9c; }
 .cancel-button:disabled { opacity: .55; cursor: wait; }
+.modify-button {
+  border: 1px solid #3c5b7a;
+  background: #101c2d;
+  color: #cbe7ff;
+  border-radius: 8px;
+  padding: .55rem .85rem;
+  font-size: .84rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.modify-button:hover { border-color: #79ffe1; color: #79ffe1; }
+.modify-button:disabled { opacity: .55; cursor: wait; }
+.preview-edit {
+  margin-top: .65rem;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+.preview-edit-input {
+  width: 100%;
+  min-height: 58px;
+  resize: vertical;
+  border: 1px solid #2b3c5a;
+  border-radius: 8px;
+  background: #090e1a;
+  color: #edf2ff;
+  padding: .55rem .7rem;
+  font: inherit;
+  font-size: .86rem;
+}
 
 @media (max-width: 640px) {
   true-connect { margin-left: 0; }

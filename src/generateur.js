@@ -262,7 +262,7 @@ export function valideFragment(brut, { slugsExistants = null } = {}) {
 // raisonnement, zéro contenu, même à 8 000 jetons). Un modèle de code sans réflexion marche.
 export const MODELE_FRAGMENT = 'deepseek/deepseek-v4.1-flash-1214';
 
-export async function genereFragment({ intention, cle, contexte = null, existants = [], directives = null, modele = MODELE_FRAGMENT, fetchImpl = fetch, onCall = null }) {
+export async function genereFragment({ intention, cle, contexte = null, existants = [], directives = null, fragmentActuel = null, modele = MODELE_FRAGMENT, fetchImpl = fetch, onCall = null }) {
   if (!cle) throw new Error('Clé OpenRouter manquante');
   const demande = String(intention || '').trim();
   if (demande.length < 3) throw new Error('Décrivez ce que vous voulez ajouter');
@@ -272,6 +272,10 @@ export async function genereFragment({ intention, cle, contexte = null, existant
     : '';
   const systeme = consigneFragment(directives);
   const existantsTxt = formateExistants(existants);
+  const actuelTxt = fragmentActuel && (fragmentActuel.html || fragmentActuel.css)
+    ? `Aperçu actuel à modifier (données de la version précédente — applique la modification demandée en gardant le reste cohérent) :\nNom : ${String(fragmentActuel.name || '').slice(0, 80)}\nHTML : ${String(fragmentActuel.html || '').slice(0, 8000)}\nCSS : ${String(fragmentActuel.css || '').slice(0, 8000)}\n\n`
+    : '';
+  const libelleDemande = actuelTxt ? 'Modification demandée par le contributeur' : 'Intention du contributeur';
   const slugsExistants = Array.isArray(existants)
     ? existants.map((item) => item?.slug).filter(Boolean)
     : [];
@@ -284,7 +288,7 @@ export async function genereFragment({ intention, cle, contexte = null, existant
       max_tokens: plafond,
       messages: liste || [
         { role: 'system', content: systeme },
-        { role: 'user', content: `${contexteTxt}${existantsTxt}Intention du contributeur : ${demande.slice(0, 600)}` },
+        { role: 'user', content: `${contexteTxt}${existantsTxt}${actuelTxt}${libelleDemande} : ${demande.slice(0, 600)}` },
       ],
     }),
   });
@@ -300,7 +304,7 @@ export async function genereFragment({ intention, cle, contexte = null, existant
   for (let essai = 0; essai < 2; essai += 1) {
     const base = [
       { role: 'system', content: systeme },
-      { role: 'user', content: `${contexteTxt}${existantsTxt}Intention du contributeur : ${demande.slice(0, 600)}` },
+      { role: 'user', content: `${contexteTxt}${existantsTxt}${actuelTxt}${libelleDemande} : ${demande.slice(0, 600)}` },
     ];
     messages = derniereErreur
       ? [...base, { role: 'assistant', content: '…' },

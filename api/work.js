@@ -293,6 +293,18 @@ export default async function handler(req, res) {
         token: jetonLecture,
         garderComplet: estApercu,
       });
+      let fragmentActuel = null;
+      if (Array.isArray(demande.previousContribution?.files)) {
+        const htmlPrev = demande.previousContribution.files.find((f) => typeof f?.path === 'string' && f.path.endsWith('.html'));
+        const cssPrev = demande.previousContribution.files.find((f) => typeof f?.path === 'string' && f.path.endsWith('.css'));
+        if (htmlPrev?.content || cssPrev?.content) {
+          fragmentActuel = {
+            name: demande.previousContribution.manifest?.adds || '',
+            html: htmlPrev?.content || '',
+            css: cssPrev?.content || '',
+          };
+        }
+      }
       let fragment;
       try {
         fragment = await genereFragment({
@@ -301,6 +313,7 @@ export default async function handler(req, res) {
           contexte,
           existants,
           directives,
+          fragmentActuel,
           onCall: enregistreAppel('generation'),
         });
       } catch (error) {
