@@ -289,6 +289,7 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
             decision: 'approved',
             lane: 'green',
             contribution: contributionApercu,
+            scene: [{ slug: 'ciel', name: 'ciel', html: '<div class="stars"></div>', css: '.stars{background:#112}' }],
             message: 'Aperçu prêt',
           }),
         };
@@ -336,23 +337,29 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   assert.equal(ids.get('preview-mode-label').textContent, 'Aperçu avant ajout');
   assert.equal(ids.get('work').textContent, 'Voir l’aperçu');
 
-  // 1) Génération de l'aperçu : la fenêtre ne se ferme pas et affiche l'iframe sandboxée
+  // 1) Génération de l'aperçu : la fenêtre ne se ferme pas et affiche l'iframe sandboxée avec la scène existante + l'ajout
+  assert.match(connectPage, /style-src 'self' 'unsafe-inline'/);
+  assert.match(connectPage, /img-src 'self' data:/);
   await ids.get('work').trigger('click');
   assert.equal(appelsFetch.length, 1);
   assert.equal(appelsFetch[0].body.preview, true);
   assert.equal(fenetreFermee, false);
   assert.equal(ids.get('preview-zone').hidden, false);
-  const iframe = ids.get('preview-zone').children.find((child) => child.tag === 'iframe');
+  const stage = ids.get('preview-zone').children.find((child) => child.className === 'preview-stage');
+  assert.ok(stage, 'un conteneur .preview-stage doit envelopper l’iframe');
+  const iframe = stage.children.find((child) => child.tag === 'iframe');
   assert.ok(iframe, 'une iframe d’aperçu doit être rendue');
   assert.equal(iframe.attributes.get('sandbox'), '');
-  assert.equal(iframe.src, 'blob:preview-1');
+  assert.match(iframe.srcdoc, /class="stars"/);
+  assert.match(iframe.srcdoc, /\.contrib-scene-0 \.stars/);
+  assert.match(iframe.srcdoc, /class="ciel"/);
+  assert.match(iframe.srcdoc, /\.contrib-nouvelle \.ciel/);
 
-  // 2) Annulation : masque la preview et libère le blob
+  // 2) Annulation : masque la preview
   const cancelBtn = findById(ids.get('preview-zone'), 'cancel-preview');
   assert.ok(cancelBtn);
   await cancelBtn.trigger('click');
   assert.equal(ids.get('preview-zone').hidden, true);
-  assert.deepEqual(blobsRevoques, ['blob:preview-1']);
   assert.equal(fenetreFermee, false);
 
   // 3) Nouvel aperçu puis confirmation : publie la contribution et ferme la fenêtre
