@@ -20,7 +20,7 @@ test('le snippet embarqué ouvre une fenêtre TRUE au lieu de saisir la clé sur
 
 test('la fenêtre connect hébergée est compacte, sans texte inutile, avec directives, clé et bouton Work', () => {
   assert.match(connectEmbed, /width=500,height=460/);
-  assert.match(connectPage, /<h1>Work with TRUE protocol<\/h1>/);
+  assert.match(connectPage, /<h1>Contribute with TRUE Protocol<\/h1>/);
   assert.equal(/Cette fenêtre est hébergée par TRUE/.test(connectPage), false, 'pas de paragraphe explicatif inutile');
   assert.equal(/<label[^>]*for="prompt"/.test(connectPage), false, 'pas de libellé Ce que vous voulez construire');
   assert.match(connectPage, /id="directives-zone"/);
