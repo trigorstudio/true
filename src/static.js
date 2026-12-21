@@ -12,8 +12,7 @@ export const CAPABILITY_PATTERNS = [
 
 import { sansEspacesDeNoms, urlExterne } from './sandbox.js';
 
-export function languageOf(path, explicit) {
-  if (explicit) return explicit.toLowerCase();
+export function languageOf(path) {
   if (/\.(mjs|cjs|js|jsx)$/i.test(path)) return 'javascript';
   if (/\.(mts|cts|ts|tsx)$/i.test(path)) return 'typescript';
   if (/\.py$/i.test(path)) return 'python';
@@ -132,9 +131,9 @@ function looksObfuscated(source) {
 }
 
 export function analyzeFile(file) {
-  const path = file.path || 'unknown.js';
+  const path = typeof file.path === 'string' && file.path ? file.path : 'unknown';
   const content = String(file.content ?? '');
-  const language = languageOf(path, file.language);
+  const language = languageOf(path);
   const { structure, texts } = separateCodeAndText(content);
   const lines = content ? content.split('\n').length : 0;
   const issues = [];

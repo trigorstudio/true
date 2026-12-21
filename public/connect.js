@@ -23,12 +23,13 @@
       button.className = 'true-connect-button';
       button.textContent = 'Contribuer avec TRUE protocol';
       button.addEventListener('click', () => {
-        const repo = encodeURIComponent(this.getAttribute('repo') || '');
-        const policy = encodeURIComponent(this.getAttribute('policy') || '');
-        // Le site hôte décide des données qu'il transmet (coordonnées, nom, description,
-        // image, chemin de destination…). TRUE ne les invente pas et ne les impose pas.
-        const contexte = encodeURIComponent(this.getAttribute('context') || '');
-        const params = `repo=${repo}${policy ? `&policy=${policy}` : ''}${contexte ? `&ctx=${contexte}` : ''}`;
+        const params = new URLSearchParams();
+        const projet = this.getAttribute('project');
+        const repo = this.getAttribute('repo');
+        const contexte = this.getAttribute('context');
+        if (projet) params.set('project', projet);
+        else if (repo) params.set('repo', repo);
+        if (contexte) params.set('ctx', contexte);
         window.open(`${scriptOrigin}/connect.html?${params}`, 'true-connect', 'width=640,height=760');
       });
       this.append(button);

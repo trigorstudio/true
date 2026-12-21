@@ -1,7 +1,9 @@
 (() => {
   const params = new URLSearchParams(window.location.search);
-  const repo = params.get('repo') || '';
-  const policy = params.get('policy') || '';
+  const repoHistorique = 'trigorstudio/publictest_true';
+  const projectId = params.get('project')
+    || (params.get('repo')?.toLowerCase() === repoHistorique ? 'publictest_true' : '');
+  const repo = projectId === 'publictest_true' ? repoHistorique : '';
   // Données fournies par le site hôte : TRUE les affiche, l'utilisateur ne les modifie pas.
   let contexte = {};
   try {
@@ -61,7 +63,7 @@
   const workButton = document.getElementById('work');
   const statusElement = document.getElementById('status');
 
-  repoElement.textContent = repo || 'repo non configuré';
+  repoElement.textContent = repo || projectId || 'projet non configuré';
 
   const LIBELLE_ORIGINE = {
     session: 'Clé conservée pour cette session — vous n’avez pas à la ressaisir.',
@@ -180,7 +182,7 @@
   async function afficheEtatCase() {
     const zone = document.getElementById('ctx-state');
     const cell = contexte.cell || {};
-    if (!Number.isInteger(cell.x) || !Number.isInteger(cell.y)) return;
+    if (!repo || !Number.isInteger(cell.x) || !Number.isInteger(cell.y)) return;
     try {
       const r = await fetch(`/api/cell?repo=${encodeURIComponent(repo)}&x=${cell.x}&y=${cell.y}`);
       const d = await r.json().catch(() => ({}));
@@ -197,7 +199,7 @@
     const intention = promptElement.value.trim();
     setStatus('');
     if (!openRouterKey) return setStatus('Ajoutez d’abord votre clé OpenRouter.', 'error');
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return setStatus('Le repo cible n’est pas configuré. Remplacez VOTRE_COMPTE/VOTRE_REPO dans le snippet.', 'error');
+    if (!projectId) return setStatus('Indiquez l’identifiant d’un projet enregistré dans le snippet.', 'error');
     if (intention.length < 3) return setStatus('Décrivez ce que vous voulez construire.', 'error');
 
     workButton.disabled = true;
@@ -206,7 +208,7 @@
       const response = await fetch('/api/work', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
-        body: JSON.stringify({ repo, protocol: 'TRUE/0.1', intention, context: contexte, ...(policy ? { policy } : {}) })
+        body: JSON.stringify({ projectId, protocol: 'TRUE/0.1', intention, context: contexte })
       });
       const result = await response.json().catch(() => ({}));
       if (result.pullRequest) {

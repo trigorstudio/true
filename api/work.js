@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { reviewContribution } from '../src/index.js';
-import { ouvreEtFusionne } from '../src/workflow.js';
+import { cheminContribution, ouvreEtFusionne } from '../src/workflow.js';
 import { jetonPour } from '../src/githubapp.js';
 import { genereCase, genereFragment } from '../src/generateur.js';
+import { cheminAutorise, projetPour } from '../src/projects.js';
 
 function readBody(req) {
   if (req.body) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
@@ -25,11 +25,6 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
-function chargePolitique(nom = 'example') {
-  if (!/^[a-z0-9-]+$/i.test(nom)) throw new Error('Politique inconnue');
-  return JSON.parse(readFileSync(new URL(`../policies/${nom}.json`, import.meta.url), 'utf8'));
-}
-
 // Nom de fichier lisible : minuscules, accents retirés, tirets.
 function slugifie(texte) {
   return String(texte || '')
@@ -38,12 +33,6 @@ function slugifie(texte) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 32);
-}
-
-// Le premier fichier déclaré fait foi quand le projet n'a pas fixé de chemin.
-function fileNameFrom(contribution) {
-  const premier = Array.isArray(contribution?.files) ? contribution.files[0] : null;
-  return premier && premier.path ? premier.path : null;
 }
 
 export default async function handler(req, res) {
@@ -59,20 +48,24 @@ export default async function handler(req, res) {
   let demande;
   try {
     demande = await readBody(req);
+    if (!demande || typeof demande !== 'object' || Array.isArray(demande)) throw new Error('Objet JSON attendu');
   } catch (error) {
     return send(res, 400, { error: 'corps-invalide', message: error.message });
   }
 
   const cle = req.headers['x-openrouter-key'] || demande.openRouterKey;
   if (!cle) return send(res, 401, { error: 'missing-openrouter-key', message: 'Clé OpenRouter du contributeur manquante.' });
-  if (!/^[\w.-]+\/[\w.-]+$/.test(demande.repo || '')) {
-    return send(res, 400, { error: 'invalid-repo', message: 'Repo cible invalide.' });
+  const projet = projetPour(demande.projectId);
+  if (!projet) {
+    return send(res, 400, { error: 'unknown-project', message: 'Projet TRUE inconnu.' });
   }
+  const { politique } = projet;
+  const cheminPermis = (chemin) => cheminAutorise(projet, chemin);
 
   // Voie d'écriture : GitHub App installable si configurée, sinon jeton fixe restreint.
   let authentification;
   try {
-    authentification = await jetonPour(demande.repo);
+    authentification = await jetonPour(projet.repo);
   } catch (error) {
     return send(res, 502, {
       error: 'github-app-failed',
@@ -104,21 +97,8 @@ export default async function handler(req, res) {
   let contribution = demande.contribution;
   let cellule = null;
 
-  // Voie libre : le contributeur décrit ce qu'il veut. Le site hôte peut fournir un contexte
-  // (coordonnées, nom, description, image, chemin de destination) ; TRUE ne l'invente pas.
-  // Mode fragment : la contribution est du HTML + CSS libres. Activé quand la politique
-  // du projet accepte ces langages (archipel-css) ou quand le client le demande.
-  const modeFragment = demande.mode === 'fragment'
-    || String(demande.policy || '').includes('css')
-    || String(contribution?.policy || '').includes('css');
-
-  if (!contribution && demande.intention && modeFragment) {
+  if (!contribution && demande.intention && projet.mode === 'fragment') {
     const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
-    // Nom de fichier : le projet peut l'imposer (contexte.base), sinon on le tire du nom de
-    // la contribution avec un suffixe court — sans ça, deux contributions sans contexte
-    // tombaient sur le même fichier et la seconde était refusée (« existe déjà »).
-    const baseImpose = typeof contexte.base === 'string' && /^[\w./-]+$/.test(contexte.base) && !/\.\./.test(contexte.base);
-    const base = baseImpose ? contexte.base : null;
 
     // ÉTAPE 1 — audit du prompt seul, avant d'écrire quoi que ce soit. Le texte de
     // l'utilisateur est modéré avec sa clé ; un drapeau rouge arrête tout ici.
@@ -127,7 +107,6 @@ export default async function handler(req, res) {
       // (Sans fichier, la voie est dite « review » faute de matière à revoir et le verdict
       //  sort « no-review » : le prompt serait refusé pour une raison technique.)
       const textePrompt = JSON.stringify({ intention: String(demande.intention).slice(0, 600) });
-      const politique = chargePolitique(demande.policy || 'example');
       const auditPrompt = await reviewContribution(
         {
           operation: 'add',
@@ -166,7 +145,7 @@ export default async function handler(req, res) {
       });
     }
     const suffixe = Math.random().toString(16).slice(2, 6);
-    const baseFinale = base || `contributions/${slugifie(fragment.name) || 'contribution'}-${suffixe}`;
+    const baseFinale = `contributions/${slugifie(fragment.name) || 'contribution'}-${suffixe}`;
     const meta = {
       name: fragment.name,
       createdAt: new Date().toISOString(),
@@ -194,22 +173,10 @@ export default async function handler(req, res) {
         intention: String(demande.intention).slice(0, 240),
       },
     };
-    demande.__chemin = fichiers[0].path;
   }
 
-  if (!contribution && demande.intention) {
+  if (!contribution && demande.intention && projet.mode === 'cell') {
     const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
-    let destination = null;
-    if (typeof contexte.path === 'string') {
-      const cell = contexte.cell || {};
-      const substitue = contexte.path
-        .replace(/\{x\}/g, String(Number.isInteger(cell.x) ? cell.x : ''))
-        .replace(/\{y\}/g, String(Number.isInteger(cell.y) ? cell.y : ''));
-      if (/\.\./.test(substitue) || !/^[\w./{},-]+\.json$/.test(substitue) || substitue.length > 120) {
-        return send(res, 400, { error: 'invalid-path', message: 'Chemin de destination invalide (attendu : *.json, sans ..).' });
-      }
-      destination = substitue;
-    }
     try {
       cellule = await genereCase({ intention: demande.intention, cle, contexte });
     } catch (error) {
@@ -219,12 +186,10 @@ export default async function handler(req, res) {
         note: 'Reformulez votre intention, ou fournissez directement le JSON de la contribution.',
       });
     }
-    if (!destination) {
-      const cell = contexte.cell || {};
-      destination = Number.isInteger(cell.x) && Number.isInteger(cell.y)
-        ? `contributions/${cell.x},${cell.y}.json`
-        : `contributions/${Date.now().toString(36)}.json`;
-    }
+    const cell = contexte.cell || {};
+    const destination = Number.isInteger(cell.x) && Number.isInteger(cell.y)
+      ? cheminContribution(cell)
+      : `contributions/${Date.now().toString(36)}.json`;
     const fichier = {
       ...(contexte.cell ? { cell: contexte.cell } : {}),
       type: cellule.type,
@@ -247,10 +212,9 @@ export default async function handler(req, res) {
       ...fichier,
       files: [{ path: destination, content: JSON.stringify(fichier, null, 2) }],
     };
-    demande.__chemin = destination;
   }
 
-  if (!contribution || !contribution.cell) {
+  if (!Number.isInteger(contribution?.cell?.x) || !Number.isInteger(contribution?.cell?.y)) {
     return send(res, 400, {
       error: 'contribution-manquante',
       message: 'Envoyez soit une intention libre (intention + cell), soit une contribution '
@@ -260,7 +224,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    const politique = chargePolitique(demande.policy || contribution.policy || 'example');
+    const fichiers = contribution.files;
+    if (!Array.isArray(fichiers) || !fichiers.length
+      || fichiers.some((fichier) => !cheminPermis(fichier?.path) || typeof fichier.content !== 'string')
+      || new Set(fichiers.map((fichier) => fichier.path)).size !== fichiers.length) {
+      return send(res, 400, { error: 'invalid-path', message: 'Fichiers non autorisés pour ce projet.' });
+    }
     const verdict = await reviewContribution(contribution, { policy: politique, openRouterKey: cle });
 
     if (verdict.decision !== 'approved') {
@@ -277,12 +246,12 @@ export default async function handler(req, res) {
     }
 
     const resultat = await ouvreEtFusionne({
-      repo: demande.repo,
+      repo: projet.repo,
       contribution,
       verdict,
       token: jeton,
-      chemin: demande.__chemin || fileNameFrom(contribution),
-      fusionAuto: (process.env.TRUE_AUTO_MERGE || 'oui') !== 'non',
+      cheminPermis,
+      fusionAuto: projet.publication === 'merge-green' && process.env.TRUE_AUTO_MERGE !== 'non',
     });
 
     return send(res, 200, {

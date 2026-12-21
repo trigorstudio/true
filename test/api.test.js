@@ -43,7 +43,7 @@ test('api/work sans jeton GitHub ne touche à rien et explique ce qui manque', a
   await workHandler({
     method: 'POST',
     headers: { 'x-openrouter-key': 'test' },
-    body: { repo: 'a/b', contribution: { cell: { x: 1, y: 2 }, type: 'ile' } },
+    body: { projectId: 'publictest_true', contribution: { cell: { x: 1, y: 2 }, type: 'ile' } },
   }, res);
   if (sauveJeton !== undefined) process.env.TRUE_GITHUB_WORK_TOKEN = sauveJeton;
   if (sauveApp !== undefined) process.env.TRUE_GITHUB_APP_ID = sauveApp;
@@ -61,7 +61,7 @@ test('api/work exige une contribution structurée plutôt qu’un prompt libre',
   await workHandler({
     method: 'POST',
     headers: { 'x-openrouter-key': 'test' },
-    body: { repo: 'a/b', prompt: 'ajoute une île' },
+    body: { projectId: 'publictest_true', prompt: 'ajoute une île' },
   }, res);
   if (sauve === undefined) delete process.env.TRUE_GITHUB_WORK_TOKEN;
   else process.env.TRUE_GITHUB_WORK_TOKEN = sauve;
@@ -75,3 +75,115 @@ test('api/work répond au préflight CORS', async () => {
   assert.equal(res.statusCode, 204);
   assert.equal(res.headers['access-control-allow-origin'], '*');
 });
+
+test('api/work refuse un identifiant absent ou inconnu sans appeler GitHub', async (t) => {
+  const fetcher = t.mock.method(globalThis, 'fetch', async () => assert.fail('appel réseau inattendu'));
+  for (const projectId of [undefined, 'toString', 'inconnu']) {
+    const res = mockResponse();
+    await workHandler({
+      method: 'POST',
+      headers: { 'x-openrouter-key': 'test' },
+      body: { projectId, repo: 'trigorstudio/publictest_true' },
+    }, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.value.error, 'unknown-project');
+  }
+  assert.equal(fetcher.mock.callCount(), 0);
+});
+
+function configureJeton(t, fusion = 'oui') {
+  const valeurs = {
+    TRUE_GITHUB_WORK_TOKEN: 'jeton-de-test',
+    TRUE_GITHUB_APP_ID: '',
+    TRUE_GITHUB_APP_PRIVATE_KEY: '',
+    TRUE_AUTO_MERGE: fusion,
+  };
+  const precedent = Object.fromEntries(Object.keys(valeurs).map((cle) => [cle, process.env[cle]]));
+  Object.assign(process.env, valeurs);
+  t.after(() => {
+    for (const [cle, valeur] of Object.entries(precedent)) {
+      if (valeur === undefined) delete process.env[cle];
+      else process.env[cle] = valeur;
+    }
+  });
+}
+
+test('api/work refuse les chemins hors registre avant audit ou écriture', async (t) => {
+  configureJeton(t);
+  const fetcher = t.mock.method(globalThis, 'fetch', async () => assert.fail('appel réseau inattendu'));
+  for (const path of [null, 'README.md', 'contributions/../README.md', 'contributions/index.json',
+    'contributions/masquees.json', 'contributions/style.js', 'contributions/fragment.json\n']) {
+    const res = mockResponse();
+    await workHandler({
+      method: 'POST',
+      headers: { 'x-openrouter-key': 'test' },
+      body: {
+        projectId: 'publictest_true',
+        contribution: {
+          cell: { x: 1, y: 2 },
+          files: path === null ? [] : [{ path: 'contributions/fragment.json', content: '{}' }, { path, content: '{}' }],
+        },
+      },
+    }, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.value.error, 'invalid-path', path);
+  }
+  assert.equal(fetcher.mock.callCount(), 0);
+});
+
+for (const fusion of ['oui', 'non']) {
+  test(`publictest_true publie avec ses règles serveur (fusion globale : ${fusion})`, async (t) => {
+    configureJeton(t, fusion);
+    const shaBase = 'a'.repeat(40);
+    let shaTete = shaBase;
+    const fichiers = [];
+    const decisions = [];
+    const depot = 'https://api.github.com/repos/trigorstudio/publictest_true';
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const corps = options.body ? JSON.parse(options.body) : {};
+      if (url.startsWith('https://openrouter.ai/')) {
+        if (url.endsWith('/decisions')) {
+          decisions.push(corps.model);
+          return { ok: true, json: async () => ({ answers: { approve: { type: 'noul', noul: 0.95 } } }) };
+        }
+        const reponse = corps.max_tokens === 4000
+          ? { name: 'Fragment', html: '<div>Bonjour</div>', css: 'div { color: red; }' }
+          : { decision: 'approve', risks: [], reason: 'TRUE-WITNESS-OK' };
+        return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(reponse) } }] }) };
+      }
+      const repond = (donnees, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(donnees) });
+      if (url === depot) return repond({ default_branch: 'main' });
+      if (url === `${depot}/git/ref/heads/main`) return repond({ object: { sha: shaBase } });
+      if (url === `${depot}/git/refs`) return repond({}, 201);
+      if (url.startsWith(`${depot}/contents/`)) {
+        if (options.method !== 'PUT') return repond({}, 404);
+        const parent = shaTete;
+        fichiers.push({ filename: url.slice(`${depot}/contents/`.length), status: 'added' });
+        shaTete = String(fichiers.length).repeat(40);
+        return repond({ commit: { sha: shaTete, parents: [{ sha: parent }] } }, 201);
+      }
+      if (url === `${depot}/pulls`) {
+        return repond({ number: 1, head: { ref: corps.head, sha: shaTete }, base: { ref: corps.base, sha: shaBase } }, 201);
+      }
+      if (fusion === 'oui' && url === `${depot}/compare/${shaBase}...${shaTete}`) return repond({ files: fichiers });
+      if (fusion === 'oui' && url === `${depot}/pulls/1/merge` && corps.sha === shaTete) return repond({ merged: true });
+      return assert.fail(`appel inattendu : ${url}`);
+    });
+    const res = mockResponse();
+    await workHandler({
+      method: 'POST',
+      headers: { 'x-openrouter-key': 'test' },
+      body: {
+        projectId: 'publictest_true', intention: 'Un joli fragment', repo: 'autre/projet',
+        policy: 'inexistant', mode: 'cell', fusionAuto: fusion !== 'oui',
+        __chemin: 'README.md', context: { base: 'hors-projet/fragment', path: 'README.md' },
+      },
+    }, res);
+    assert.equal(res.statusCode, 200, JSON.stringify(res.value));
+    assert.equal(res.value.lane, 'green');
+    assert.equal(res.value.fusionnee, fusion === 'oui', res.value.motif);
+    assert.deepEqual(decisions, ['~google/gemini-decision-latest', '~google/gemini-decision-latest']);
+    assert.deepEqual(fichiers.map(({ filename }) => filename.replace(/-[a-f0-9]{4}\./, '.')),
+      ['contributions/fragment.html', 'contributions/fragment.css', 'contributions/fragment.json']);
+  });
+}

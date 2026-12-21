@@ -40,8 +40,13 @@ Un projet peut exposer le bouton avec ce snippet :
 
 ```html
 <script async src="https://true-lemon.vercel.app/connect.js"></script>
-<true-connect repo="VOTRE_COMPTE/VOTRE_REPO"></true-connect>
+<true-connect project="VOTRE_PROJET"></true-connect>
 ```
+
+`project` est un identifiant enregistré dans `src/projects.js` (par exemple `publictest_true`).
+Work reçoit cet identifiant sous `projectId` et applique le dépôt, la politique,
+les chemins et le mode de publication du registre. L’ancien bouton de
+`trigorstudio/publictest_true` reste compatible ; son attribut `policy` n’est plus utilisé.
 
 Le bouton ouvre une vraie fenêtre hébergée par TRUE. Ce choix est important : le site qui
 intègre le bouton ne peut pas lire la clé OpenRouter saisie dans cette fenêtre. À terme, `Work`
