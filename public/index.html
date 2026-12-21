@@ -11,24 +11,23 @@
 <main class="hero">
   <p class="eyebrow">Pay to contribute</p>
   <h1><span class="title-true">TRUE protocol:</span><br>Transparent Review,<br>User Evaluation</h1>
-  <h2 class="hero-subtitle">Permet à n'importe qui de contribuer à votre projet avec son agent IA.</h2>
-  <p class="hero-subdescription">Le contributeur paie pour vous l'audit de sécurité de son apport.</p>
+  <h2 class="hero-subtitle">Ajoutez TRUE à votre projet pour permettre à n'importe qui d'y contribuer en payant lui même son audit.</h2>
   <nav>
-    <a class="button primary" href="/demo.html">Essayer la démo</a>
-    <a href="https://github.com/trigorstudio/true">GitHub</a>
+    <a class="button github-link" href="https://github.com/trigorstudio/true"><svg class="github-icon" viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a>
   </nav>
 
-  <section class="integration-preview" aria-labelledby="integration-title">
-    <p class="eyebrow">Preview intégration</p>
-    <h2 id="integration-title">Le bouton TRUE pour votre projet</h2>
-    <div class="arrow-note"><span aria-hidden="true">↘</span> Ajoutez ça à votre projet</div>
-    <true-connect project="VOTRE_PROJET"></true-connect>
+  <section class="integration-preview" aria-label="Intégration du widget TRUE">
+    <div class="arrow-note"><span aria-hidden="true">↘</span> Ajoutez ce widget à votre projet</div>
+    <true-connect project="publictest_true"></true-connect>
 
     <h3>Code à copier-coller</h3>
     <pre><code id="snippet">&lt;script async src="https://true-lemon.vercel.app/connect.js"&gt;&lt;/script&gt;
-&lt;true-connect project="VOTRE_PROJET"&gt;&lt;/true-connect&gt;</code></pre>
+&lt;true-connect project="ID_PROJET_TRUE"&gt;&lt;/true-connect&gt;</code></pre>
+    <p class="muted snippet-hint">Remplacez <code>ID_PROJET_TRUE</code> par l’identifiant du projet enregistré dans TRUE (ex. <code>publictest_true</code>).</p>
     <button class="copy-button" type="button" data-copy-target="snippet">Copier le code</button>
-    <p class="muted">Le bouton ouvre une vraie fenêtre hébergée par TRUE : le site qui intègre le bouton ne peut pas lire la clé OpenRouter. À terme, <strong>Work</strong> créera une pull request relue par TRUE après autorisation GitHub explicite — jamais un commit direct invisible.</p>
+    <p class="muted">Ce bouton ouvre une fenêtre TRUE Protocol qui permettra à l'utilisateur de contribuer avec son compte OpenRouter. Le site qui intègre le bouton TRUE Protocol n'a pas accès aux clés OpenRouter des utilisateurs.</p>
+    <p class="muted">L'utilisateur prompt son ajout et l'envoie : TRUE vérifie son prompt avec sa clé OpenRouter, puis crée la modification avec la même clé OpenRouter, puis vérifie encore ce qui a été créé avec la même clé OpenRouter.</p>
+    <p class="muted">TRUE apporte une vérification à l'input ET à l'output, et transforme donc le prompt de vos contributeurs en véhicules sécurisés qui respectent un code de conduite.</p>
   </section>
 
   <section class="manifesto" aria-labelledby="manifesto-title">
