@@ -78,6 +78,14 @@ test('la home raconte le code de la route et le coût pour les malveillants', ()
   assert.match(home, /<footer class="site-footer">/);
 });
 
+test('la home propose d’installer l’app GitHub TRUE dans les étapes et le pied de page', () => {
+  const installation = /<a href="https:\/\/github\.com\/apps\/true-vibe-coding\/installations\/new">/;
+  const etapes = home.match(/<ol class="setup-steps">([\s\S]*?)<\/ol>/)?.[1];
+  const pied = home.match(/<nav class="footer-links"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert.match(etapes, installation);
+  assert.match(pied, installation);
+});
+
 test('la clé OpenRouter survit au rechargement dans la session web de l’utilisateur', () => {
   assert.match(connectPageScript, /sessionStorage\.setItem\(CLE_SESSION/);
   assert.match(connectPageScript, /sessionStorage\.getItem\(CLE_SESSION\)/);
