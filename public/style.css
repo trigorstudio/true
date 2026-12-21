@@ -495,6 +495,11 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   margin-bottom: .55rem;
 }
 .history-head strong { font-size: .84rem; color: #e2ecf8; }
+.history-head-actions {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
 .history-clear {
   background: none;
   border: 0;
@@ -505,22 +510,65 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   padding: .1rem .25rem;
 }
 .history-clear:hover { color: #ff9c9c; }
+.history-close {
+  border: 1px solid #2b4560;
+  background: #102033;
+  color: #b7d3ea;
+  border-radius: 6px;
+  padding: .18rem .5rem;
+  font-size: .72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.history-close:hover { border-color: #79ffe1; color: #79ffe1; }
 .history-empty { margin: 0; font-size: .78rem; color: #8ea1ba; }
 .history-entry {
   border: 1px solid #1e3147;
   background: #0f1b2d;
   border-radius: 9px;
-  padding: .55rem .65rem;
-  margin-bottom: .55rem;
+  padding: .45rem .6rem;
+  margin-bottom: .45rem;
 }
 .history-entry:last-child { margin-bottom: 0; }
 .history-entry-head {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  user-select: none;
+}
+.history-entry-head::-webkit-details-marker { display: none; }
+.history-entry-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: .4rem;
   flex-wrap: wrap;
-  margin-bottom: .35rem;
+}
+.history-entry-top::before {
+  content: '▸';
+  color: #79ffe1;
+  font-size: .72rem;
+  margin-right: .2rem;
+}
+.history-entry[open] > .history-entry-head .history-entry-top::before {
+  content: '▾';
+}
+.history-entry-preview {
+  font-size: .75rem;
+  color: #c2d4e8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-entry[open] > .history-entry-head .history-entry-preview {
+  display: none;
+}
+.history-entry-body {
+  margin-top: .45rem;
+  padding-top: .4rem;
+  border-top: 1px solid #1c2e44;
 }
 .history-badge {
   font-size: .7rem;

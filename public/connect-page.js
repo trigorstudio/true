@@ -629,7 +629,8 @@
     head.className = 'history-head';
     const titre = document.createElement('strong');
     titre.textContent = `Historique (${historique.length})`;
-    head.append(titre);
+    const actionsHead = document.createElement('div');
+    actionsHead.className = 'history-head-actions';
     if (historique.length) {
       const vider = document.createElement('button');
       vider.type = 'button';
@@ -641,8 +642,18 @@
         majBoutonHistorique();
         renderHistorique();
       });
-      head.append(vider);
+      actionsHead.append(vider);
     }
+    const fermer = document.createElement('button');
+    fermer.type = 'button';
+    fermer.className = 'history-close';
+    fermer.textContent = 'Fermer';
+    fermer.addEventListener('click', () => {
+      historyZone.hidden = true;
+      historyToggle?.setAttribute('aria-expanded', 'false');
+    });
+    actionsHead.append(fermer);
+    head.append(titre, actionsHead);
 
     if (!historique.length) {
       const vide = document.createElement('p');
@@ -653,11 +664,13 @@
     }
 
     const items = historique.map((item) => {
-      const card = document.createElement('article');
+      const card = document.createElement('details');
       card.className = 'history-entry';
 
-      const entete = document.createElement('div');
+      const entete = document.createElement('summary');
       entete.className = 'history-entry-head';
+      const topRow = document.createElement('span');
+      topRow.className = 'history-entry-top';
       const badge = document.createElement('span');
       badge.className = `history-badge ${item.kind || ''}`;
       badge.textContent = item.label || 'Envoi';
@@ -666,8 +679,18 @@
       const heure = item.date ? item.date.slice(11, 19) : '';
       const usageTxt = resumeUsage(item.trace?.calls);
       meta.textContent = [item.mode, heure, usageTxt].filter(Boolean).join(' · ');
-      entete.append(badge, meta);
+      topRow.append(badge, meta);
+      entete.append(topRow);
+      if (item.intention) {
+        const preview = document.createElement('span');
+        preview.className = 'history-entry-preview';
+        preview.textContent = item.intention;
+        entete.append(preview);
+      }
       card.append(entete);
+
+      const body = document.createElement('div');
+      body.className = 'history-entry-body';
 
       if (item.intention) {
         const lblPrompt = document.createElement('p');
@@ -676,7 +699,7 @@
         const txtPrompt = document.createElement('p');
         txtPrompt.className = 'history-text';
         txtPrompt.textContent = item.intention;
-        card.append(lblPrompt, txtPrompt);
+        body.append(lblPrompt, txtPrompt);
       }
 
       if (item.message) {
@@ -686,7 +709,7 @@
         const txtRes = document.createElement('p');
         txtRes.className = 'history-text';
         txtRes.textContent = item.message;
-        card.append(lblRes, txtRes);
+        body.append(lblRes, txtRes);
       }
 
       const audits = Array.isArray(item.trace?.audits) ? item.trace.audits : [];
@@ -707,7 +730,7 @@
         const preVerif = document.createElement('pre');
         preVerif.className = 'history-pre';
         preVerif.textContent = lignes.join('\n');
-        card.append(lblVerif, preVerif);
+        body.append(lblVerif, preVerif);
       }
 
       const calls = Array.isArray(item.trace?.calls) ? item.trace.calls : [];
@@ -758,9 +781,10 @@
           }
           details.append(bloc);
         }
-        card.append(details);
+        body.append(details);
       }
 
+      card.append(body);
       return card;
     });
 
