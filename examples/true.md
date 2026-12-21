@@ -17,7 +17,9 @@ contribution ne peut pas détourner le site vers un autre usage.
 ## Public et modération (obligatoire)
 
 Chaque projet TRUE doit obligatoirement indiquer sa classification d'âge (type PEGI :
-`3`, `7`, `12`, `16` ou `18`) et répondre explicitement `oui` ou `non` pour chaque drapeau :
+`3`, `7`, `12`, `16` ou `18`) et répondre explicitement `oui` ou `non` pour chaque drapeau.
+Avec un PEGI de 7 ou plus, `Violence : cartoon` permet aussi de n’autoriser que l’action
+parodique ou d’arcade, sans réalisme, sang, gore ni peur, sauf interdiction explicite.
 
 - **PEGI** : 7 (7+)
 - **Permissivité** : Strict

@@ -7,7 +7,7 @@ Ce document est la version courte et lisible par les agents du code de la route 
 Chaque projet utilisant TRUE place un fichier `true.md` à la racine du dépôt définissant :
 
 - sa **nature** (immuable) ;
-- son **public et sa modération (obligatoires)** : classification **PEGI** (`3`, `7`, `12`, `16` ou `18`) et **drapeaux de contenu** (`oui`/`non` pour grossièretés, violence, peur/horreur, sexualisation, pornographie, drogues/alcool, jeux d'argent, discrimination/haine) ;
+- son **public et sa modération (obligatoires)** : classification **PEGI** (`3`, `7`, `12`, `16` ou `18`) et **drapeaux de contenu** (`oui`/`non` pour grossièretés, violence, peur/horreur, sexualisation, pornographie, drogues/alcool, jeux d'argent, discrimination/haine ; `Violence : cartoon` limite l'action à un registre léger et non effrayant dès PEGI 7) ;
 - ses **priorités primordiales** (objectifs obligatoires, distincts des interdictions) ;
 - ses **priorités secondaires** (préférences à favoriser) ;
 - ses **interdictions** (section dédiée : aucun lien externe, rien de payant, aucun contenu hors PEGI/drapeaux, etc.).

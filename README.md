@@ -58,7 +58,8 @@ fichier depuis le dépôt cible — jamais depuis le client ni ailleurs — pour
 - le **public et la modération (obligatoires)** : une classification d'âge type **PEGI**
   (`3`, `7`, `12`, `16` ou `18`) et les **drapeaux de contenu** (`oui`/`non` pour
   grossièretés, violence, peur/horreur, sexualisation, pornographie, drogues/alcool,
-  jeux d'argent, discrimination/haine) ;
+  jeux d'argent, discrimination/haine). À partir de PEGI 7, `Violence : cartoon`
+  n'autorise que l'action légère d'arcade ou de dessin animé, sans réalisme, sang ni peur ;
 - les **priorités primordiales** (ce que le projet doit accomplir, sans y mélanger les interdictions) ;
 - les **priorités secondaires** (préférences à respecter et favoriser) ;
 - les **interdictions** (section dédiée, incluant les bases comme aucun lien vers

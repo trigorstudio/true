@@ -190,13 +190,15 @@ test('la fenêtre reste concise et sans doublon', () => {
 
 test('la permissivité apparaît après le PEGI avec la couleur de son niveau', async () => {
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
-  for (const [permissivite, libelle, couleur] of [
-    ['yolo', 'YOLO', '#86efac'],
-    ['modere', 'Modéré', '#fdba74'],
-    ['strict', 'Strict', '#fca5a5'],
+  for (const [permissivite, libelle, couleur, explication] of [
+    ['yolo', 'YOLO', '#86efac', /créatives et ambitieuses/],
+    ['modere', 'Modéré', '#fdba74', /un peu ambiguës/],
+    ['strict', 'Strict', '#fca5a5', /en cas de doute, refuse/],
   ]) {
     const element = () => ({
       children: [],
+      attributes: new Map(),
+      setAttribute(name, value) { this.attributes.set(name, value); },
       get childElementCount() { return this.children.length; },
       append(...children) { this.children.push(...children); },
       replaceChildren(...children) { this.children = children; },
@@ -224,7 +226,61 @@ test('la permissivité apparaît après le PEGI avec la couleur de son niveau', 
     assert.equal(badge.textContent, libelle);
     assert.equal(badge.className, `permissivite-badge ${permissivite}`);
     assert.ok(css.includes(`.permissivite-badge.${permissivite} { background: ${couleur}; }`));
+    assert.match(pegi.attributes.get('data-tooltip'), /Adapté dès 7 ans/);
+    assert.match(badge.attributes.get('data-tooltip'), explication);
+    for (const pill of [pegi, badge]) {
+      assert.equal(pill.tabIndex, 0);
+      assert.ok(pill.attributes.get('aria-label').includes(pill.attributes.get('data-tooltip')));
+    }
+    assert.equal(ids.get('directives-badges').children.length, 2);
   }
+  assert.match(css, /\[data-tooltip\]:hover::after,/);
+  assert.match(css, /:not\(:has\(\[data-tooltip\]:hover\)\) \[data-tooltip\]:focus::after\s*\{\s*content: attr\(data-tooltip\)/);
+  assert.match(css, /inset: 100% 0 auto/);
+});
+
+test('le résumé des drapeaux explique les huit états et distingue la violence cartoon', async () => {
+  const drapeaux = [
+    { libelle: '<Grossièretés>', autorise: true },
+    { libelle: 'Violence', autorise: false, niveau: 'cartoon' },
+    ...['Peur / horreur', 'Sexualisation', 'Pornographie', 'Drogues / alcool', 'Jeux d’argent',
+      'Discrimination / haine'].map((libelle) => ({ libelle, autorise: false })),
+  ];
+  const element = () => ({
+    children: [],
+    attributes: new Map(),
+    get childElementCount() { return this.children.length; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    setAttribute(name, value) { this.attributes.set(name, value); },
+    addEventListener() {},
+  });
+  const ids = new Map(['repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'directives-zone',
+    'directives-summary', 'directives-badges', 'directives-details'].map((id) => [id, element()]));
+  runInNewContext(connectPageScript, {
+    URLSearchParams,
+    fetch: async () => ({ ok: true, json: async () => ({ pegi: 7, drapeaux }) }),
+    window: {
+      location: { search: '?project=publictest_true' },
+      localStorage: { getItem: () => null },
+      sessionStorage: { getItem: () => 'sk-or-test-placeholder' },
+    },
+    document: {
+      getElementById: (id) => ids.get(id),
+      createElement: element,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const [, total, , cartoon] = ids.get('directives-badges').children;
+  assert.equal(total.textContent, '1/8 drapeaux autorisés');
+  assert.equal(total.tabIndex, 0);
+  const resume = total.attributes.get('data-tooltip');
+  assert.equal(resume.split('\n').length, 8);
+  assert.match(resume, /^<Grossièretés> : autorisé\nViolence : cartoon\nPeur \/ horreur : interdit/m);
+  assert.equal(cartoon.textContent, 'Violence : cartoon');
+  assert.match(cartoon.attributes.get('data-tooltip'), /sans réalisme, sang ni peur/);
+  assert.equal(ids.get('directives-details').children[0].children[1].textContent, 'Violence : cartoon');
 });
 
 test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async (t) => {

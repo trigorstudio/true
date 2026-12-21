@@ -94,6 +94,27 @@ test('la permissivité est facultative, normalisée et transmise sans lever les 
   }
 });
 
+test('Violence : cartoon permet seulement l’arcade légère dès PEGI 7, sans lever les interdictions', () => {
+  const markdown = EXEMPLE_ASSET_BOOK.replace('Violence** : non', 'Violence** : CaRtOoN');
+  const directives = parseDirectives(markdown);
+  assert.equal(directives.drapeaux.violence, 'cartoon');
+  assert.equal(directives.drapeaux.peur, false);
+  for (const mode of ['prompt', 'contribution', 'chunk']) {
+    const instructions = instructionsDirectives(null, directives, { mode });
+    assert.match(instructions, /Violence : cartoon/);
+    assert.match(instructions, /Space Invaders, sans réalisme, sang, blessures visibles ni gore/);
+    assert.match(instructions, /toute interdiction explicite du projet reste prioritaire/);
+  }
+  const pegi3 = markdown.replace('7 (7+)', '3 (3+)');
+  assert.match(formateDirectives(pegi3), /PEGI 3 reste prioritaire/);
+  assert.doesNotMatch(formateDirectives(pegi3), /Space Invaders/);
+  assert.doesNotMatch(formateDirectives(EXEMPLE_ASSET_BOOK), /Space Invaders/);
+  assert.throws(() => parseDirectives(markdown.replace('CaRtOoN', 'réaliste')),
+    (error) => error.code === 'invalid-true-md' && error.manquants.includes('drapeau « Violence » (oui/non/cartoon)'));
+  assert.throws(() => parseDirectives(markdown.replace('Peur / horreur** : non', 'Peur / horreur** : cartoon')),
+    (error) => error.code === 'invalid-true-md' && error.manquants.includes('drapeau « Peur / horreur » (oui/non)'));
+});
+
 test('parseDirectives accepte PEGI 18 avec drapeaux autorisés et gère un true.md sans sections de priorités', () => {
   const md = `# Jeu Mature
 
