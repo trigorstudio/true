@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Work with TRUE</title>
   <link rel="stylesheet" href="/style.css">
@@ -23,11 +23,21 @@
   <label class="field-label" for="prompt">Ce que vous voulez construire</label>
   <textarea id="prompt" placeholder="Décrivez librement ce que vous voulez apporter au projet…"></textarea>
 
+  <div class="mode-toggle" role="group" aria-label="Mode d’ajout">
+    <label class="toggle-switch" for="preview-mode">
+      <input id="preview-mode" type="checkbox" checked>
+      <span class="toggle-track" aria-hidden="true"></span>
+      <span id="preview-mode-label" class="toggle-label">Aperçu avant ajout</span>
+    </label>
+    <small id="preview-mode-help" class="mode-help">La fenêtre reste ouverte et affiche un aperçu avant de publier.</small>
+  </div>
+
   <div class="connect-actions">
     <button id="work" class="work-button" type="button">Work</button>
     <span class="muted">TRUE audite et valide.</span>
   </div>
   <div id="status" class="status" aria-live="polite"></div>
+  <section id="preview-zone" class="preview-zone" hidden aria-live="polite"></section>
 </main>
 <script src="/connect-page.js"></script>
 </body>

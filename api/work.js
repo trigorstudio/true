@@ -62,37 +62,42 @@ export default async function handler(req, res) {
   }
   const { politique } = projet;
   const cheminPermis = (chemin) => cheminAutorise(projet, chemin);
+  const estApercu = demande.preview === true;
 
   // Voie d'écriture : GitHub App installable si configurée, sinon jeton fixe restreint.
-  let authentification;
-  try {
-    authentification = await jetonPour(projet.repo);
-  } catch (error) {
-    return send(res, 502, {
-      error: 'github-app-failed',
-      message: `L’app GitHub n’a pas pu fournir de jeton : ${error.message}`,
-      verifier: ['installation de l’app sur ce dépôt', 'TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY'],
-    });
-  }
-  const jeton = authentification.jeton;
-  if (!jeton) {
-    return send(res, 501, {
-      error: 'github-token-missing',
-      message: 'Aucune voie d’écriture GitHub n’est configurée : TRUE ne peut donc pas créer '
-        + 'la branche ni la pull request.',
-      requis: {
-        recommande: {
-          variables: ['TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY'],
-          quoi: 'GitHub App installée sur le dépôt cible (app.yml) : jetons d’installation d’une heure, aucun secret longue durée',
+  // En mode aperçu, on n'écrit rien sur GitHub : le jeton n'est demandé qu'à la confirmation.
+  let authentification = null;
+  let jeton = null;
+  if (!estApercu) {
+    try {
+      authentification = await jetonPour(projet.repo);
+    } catch (error) {
+      return send(res, 502, {
+        error: 'github-app-failed',
+        message: `L’app GitHub n’a pas pu fournir de jeton : ${error.message}`,
+        verifier: ['installation de l’app sur ce dépôt', 'TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY'],
+      });
+    }
+    jeton = authentification.jeton;
+    if (!jeton) {
+      return send(res, 501, {
+        error: 'github-token-missing',
+        message: 'Aucune voie d’écriture GitHub n’est configurée : TRUE ne peut donc pas créer '
+          + 'la branche ni la pull request.',
+        requis: {
+          recommande: {
+            variables: ['TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY'],
+            quoi: 'GitHub App installée sur le dépôt cible (app.yml) : jetons d’installation d’une heure, aucun secret longue durée',
+          },
+          repli: {
+            variable: 'TRUE_GITHUB_WORK_TOKEN',
+            portee: 'jeton à privilèges limités, restreint au seul dépôt cible',
+            droits: ['contents: write', 'pull_requests: write'],
+          },
+          ou: 'Vercel → projet true → Settings → Environment Variables → Production',
         },
-        repli: {
-          variable: 'TRUE_GITHUB_WORK_TOKEN',
-          portee: 'jeton à privilèges limités, restreint au seul dépôt cible',
-          droits: ['contents: write', 'pull_requests: write'],
-        },
-        ou: 'Vercel → projet true → Settings → Environment Variables → Production',
-      },
-    });
+      });
+    }
   }
 
   let contribution = demande.contribution;
@@ -136,7 +141,15 @@ export default async function handler(req, res) {
       return send(res, 400, { error: 'prompt-audit-failed', message: error.message, failClosed: true });
     }
 
-    const existants = await lireContributionsActives({ repo: projet.repo, token: jeton });
+    let jetonLecture = jeton;
+    if (!jetonLecture) {
+      try {
+        jetonLecture = (await jetonPour(projet.repo))?.jeton || null;
+      } catch {
+        jetonLecture = null;
+      }
+    }
+    const existants = await lireContributionsActives({ repo: projet.repo, token: jetonLecture });
     let fragment;
     try {
       fragment = await genereFragment({ intention: demande.intention, cle, contexte, existants });
@@ -248,6 +261,18 @@ export default async function handler(req, res) {
         reviews: (verdict.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
         errors: verdict.errors,
         message: 'Contribution refusée par TRUE : rien n’a été écrit sur GitHub.',
+      });
+    }
+
+    if (estApercu) {
+      return send(res, 200, {
+        preview: true,
+        decision: verdict.decision,
+        lane: verdict.lane,
+        cost: verdict.cost,
+        contribution,
+        cellule,
+        message: 'Aperçu prêt : vérifiez le rendu puis confirmez ou annulez l’ajout.',
       });
     }
 

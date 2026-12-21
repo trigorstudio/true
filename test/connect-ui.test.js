@@ -61,7 +61,7 @@ test('la fenêtre Work est générique : aucun champ de projet, seulement la cl�
   assert.equal(/<select/.test(connectPage), false, 'aucun menu déroulant');
   assert.match(connectPage, /id="ctx-zone"/, 'le contexte du projet est affiché s’il est fourni');
   assert.match(connectPage, /Ce que vous voulez construire/);
-  assert.match(connectPageScript, /JSON\.stringify\(\{ projectId, protocol: 'TRUE\/0\.1', intention, context: contexte \}\)/);
+  assert.match(connectPageScript, /JSON\.stringify\(\{ projectId, protocol: 'TRUE\/0\.1', intention, context: contexte, preview: apercuAvant \}\)/);
   assert.match(connectPageScript, /params\.get\('repo'\)\?\.toLowerCase\(\) === repoHistorique \? 'publictest_true'/);
   assert.match(connectEmbed, /getAttribute\('context'\)/, 'le site hôte passe ses données en paramètre');
 });
@@ -161,4 +161,169 @@ test('la fenêtre ne répète plus deux fois la même phrase', () => {
   assert.match(connectPage, /TRUE audite et valide\./);
   assert.match(connectPageScript, /Construction et audit…/);
   assert.equal(/vérification TRUE puis pull request/.test(connectPageScript), false);
+});
+
+test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async () => {
+  assert.match(connectPage, /<input id="preview-mode" type="checkbox" checked>/);
+  assert.match(connectPage, /id="preview-zone"/);
+  assert.match(connectPage, /frame-src blob:/);
+
+  function element(tag) {
+    const listeners = new Map();
+    const attrs = new Map();
+    return {
+      tag,
+      children: [],
+      attributes: attrs,
+      hidden: false,
+      disabled: false,
+      checked: false,
+      value: '',
+      textContent: '',
+      className: '',
+      get childElementCount() { return this.children.filter((child) => child.tag).length; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      setAttribute(name, value) { attrs.set(name, String(value)); },
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      async trigger(type) {
+        const fn = listeners.get(type);
+        if (fn) return fn({ type });
+      },
+      focus() {},
+      scrollIntoView() {},
+    };
+  }
+
+  function findById(root, id) {
+    if (!root || !root.children) return null;
+    for (const child of root.children) {
+      if (child.id === id) return child;
+      const nested = findById(child, id);
+      if (nested) return nested;
+    }
+    return null;
+  }
+
+  const ids = new Map([
+    'repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state',
+    'preview-mode', 'preview-mode-label', 'preview-mode-help', 'preview-zone',
+  ].map((id) => [id, element('div')]));
+  ids.get('preview-mode').checked = true;
+  ids.get('preview-zone').hidden = true;
+  ids.get('prompt').value = 'Ajoute des étoiles';
+
+  const appelsFetch = [];
+  const blobsRevoques = [];
+  const messagesParent = [];
+  let fenetreFermee = false;
+  let blobCompteur = 0;
+
+  const contributionApercu = {
+    cell: { x: 0, y: 0 },
+    manifest: { adds: 'Ciel étoilé' },
+    files: [
+      { path: 'contributions/ciel-etoile-a1b2.html', content: '<div class="ciel"></div>' },
+      { path: 'contributions/ciel-etoile-a1b2.css', content: '.ciel { background: #000; }' },
+      { path: 'contributions/ciel-etoile-a1b2.json', content: '{"name":"Ciel étoilé"}' },
+    ],
+  };
+
+  runInNewContext(connectPageScript, {
+    URLSearchParams,
+    Blob: class FakeBlob {
+      constructor(parts, opts) { this.parts = parts; this.type = opts?.type; }
+    },
+    URL: {
+      createObjectURL(blob) { blobCompteur += 1; return `blob:preview-${blobCompteur}`; },
+      revokeObjectURL(url) { blobsRevoques.push(url); },
+    },
+    setTimeout(fn) { fn(); },
+    fetch: async (url, options) => {
+      const body = JSON.parse(options.body);
+      appelsFetch.push({ url, body });
+      if (body.preview) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            preview: true,
+            decision: 'approved',
+            lane: 'green',
+            contribution: contributionApercu,
+            message: 'Aperçu prêt',
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          decision: 'approved',
+          lane: 'green',
+          fusionnee: true,
+          pullRequest: { numero: 12, url: 'https://github.com/trigorstudio/publictest_true/pull/12' },
+        }),
+      };
+    },
+    window: {
+      location: { search: '?project=publictest_true' },
+      sessionStorage: { getItem: () => 'sk-or-test-key-123456' },
+      localStorage: { getItem: () => null },
+      opener: { postMessage: (msg) => messagesParent.push(msg) },
+      close: () => { fenetreFermee = true; },
+      addEventListener() {},
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || findById(ids.get('preview-zone'), id),
+      createElement: element,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+
+  // Par défaut : aperçu avant ajout
+  assert.equal(ids.get('preview-mode-label').textContent, 'Aperçu avant ajout');
+  assert.equal(ids.get('work').textContent, 'Voir l’aperçu');
+
+  // 1) Génération de l'aperçu : la fenêtre ne se ferme pas et affiche l'iframe sandboxée
+  await ids.get('work').trigger('click');
+  assert.equal(appelsFetch.length, 1);
+  assert.equal(appelsFetch[0].body.preview, true);
+  assert.equal(fenetreFermee, false);
+  assert.equal(ids.get('preview-zone').hidden, false);
+  const iframe = ids.get('preview-zone').children.find((child) => child.tag === 'iframe');
+  assert.ok(iframe, 'une iframe d’aperçu doit être rendue');
+  assert.equal(iframe.attributes.get('sandbox'), '');
+  assert.equal(iframe.src, 'blob:preview-1');
+
+  // 2) Annulation : masque la preview et libère le blob
+  const cancelBtn = findById(ids.get('preview-zone'), 'cancel-preview');
+  assert.ok(cancelBtn);
+  await cancelBtn.trigger('click');
+  assert.equal(ids.get('preview-zone').hidden, true);
+  assert.deepEqual(blobsRevoques, ['blob:preview-1']);
+  assert.equal(fenetreFermee, false);
+
+  // 3) Nouvel aperçu puis confirmation : publie la contribution et ferme la fenêtre
+  await ids.get('work').trigger('click');
+  const confirmBtn = findById(ids.get('preview-zone'), 'confirm-work');
+  assert.ok(confirmBtn);
+  await confirmBtn.trigger('click');
+  assert.equal(appelsFetch.length, 3);
+  assert.equal(appelsFetch[2].body.preview, false);
+  assert.deepEqual(appelsFetch[2].body.contribution, contributionApercu);
+  assert.equal(fenetreFermee, true);
+  assert.equal(messagesParent.length, 1);
+  assert.equal(messagesParent[0].type, 'true:merged');
+
+  // 4) Bascule en mode ajout automatique : envoie preview: false directement
+  fenetreFermee = false;
+  ids.get('preview-mode').checked = false;
+  await ids.get('preview-mode').trigger('change');
+  assert.equal(ids.get('preview-mode-label').textContent, 'Ajout automatique');
+  assert.equal(ids.get('work').textContent, 'Work');
+  await ids.get('work').trigger('click');
+  assert.equal(appelsFetch.length, 4);
+  assert.equal(appelsFetch[3].body.preview, false);
+  assert.equal(fenetreFermee, true);
 });

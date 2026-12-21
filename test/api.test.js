@@ -187,7 +187,6 @@ for (const fusion of ['oui', 'non']) {
       ['contributions/fragment.html', 'contributions/fragment.css', 'contributions/fragment.json']);
   });
 }
-
 test('api/work charge la scène existante pour la synergie et enregistre buildsOn/supersedes', async (t) => {
   configureJeton(t, 'oui');
   const shaBase = 'b'.repeat(40);
@@ -292,4 +291,126 @@ test('api/work charge la scène existante pour la synergie et enregistre buildsO
   const meta = JSON.parse(ecrits.get(metaPath));
   assert.deepEqual(meta.buildsOn, ['etoiles-v2', 'chat-cosmonaute-6e50']);
   assert.deepEqual(meta.supersedes, ['chat-cosmonaute-6e50']);
+});
+
+test('api/work en mode preview audite et renvoie la contribution sans toucher à GitHub', async (t) => {
+  const precedent = {
+    TRUE_GITHUB_WORK_TOKEN: process.env.TRUE_GITHUB_WORK_TOKEN,
+    TRUE_GITHUB_APP_ID: process.env.TRUE_GITHUB_APP_ID,
+    TRUE_GITHUB_APP_PRIVATE_KEY: process.env.TRUE_GITHUB_APP_PRIVATE_KEY,
+  };
+  delete process.env.TRUE_GITHUB_WORK_TOKEN;
+  delete process.env.TRUE_GITHUB_APP_ID;
+  delete process.env.TRUE_GITHUB_APP_PRIVATE_KEY;
+  t.after(() => {
+    for (const [cle, valeur] of Object.entries(precedent)) {
+      if (valeur === undefined) delete process.env[cle];
+      else process.env[cle] = valeur;
+    }
+  });
+
+  const appels = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    appels.push(url);
+    assert.equal(url.startsWith('https://openrouter.ai/'), true, `aucun appel GitHub attendu : ${url}`);
+    const corps = options.body ? JSON.parse(options.body) : {};
+    if (url.endsWith('/decisions')) {
+      return { ok: true, json: async () => ({ answers: { approve: { type: 'noul', noul: 0.95 } } }) };
+    }
+    const reponse = corps.max_tokens === 4000
+      ? { name: 'Chat cosmonaute', html: '<div class="chat">Miaou</div>', css: '.chat { color: white; }' }
+      : { decision: 'approve', risks: [], reason: 'TRUE-WITNESS-OK' };
+    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(reponse) } }] }) };
+  });
+
+  const res = mockResponse();
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': 'test' },
+    body: { projectId: 'publictest_true', intention: 'Ajoute un chat cosmonaute', preview: true },
+  }, res);
+
+  assert.equal(res.statusCode, 200, JSON.stringify(res.value));
+  assert.equal(res.value.preview, true);
+  assert.equal(res.value.decision, 'approved');
+  assert.equal(res.value.lane, 'green');
+  assert.equal(res.value.pullRequest, undefined);
+  assert.equal(res.value.contribution.files.length, 3);
+  assert.equal(res.value.contribution.manifest.adds, 'Chat cosmonaute');
+  assert.equal(appels.some((u) => u.includes('api.github.com')), false);
+});
+
+test('api/work confirme et publie une contribution issue d’un aperçu sans la régénérer', async (t) => {
+  configureJeton(t, 'oui');
+  const shaBase = 'b'.repeat(40);
+  let shaTete = shaBase;
+  const fichiers = [];
+  let appelsGeneration = 0;
+  const depot = 'https://api.github.com/repos/trigorstudio/publictest_true';
+
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const corps = options.body ? JSON.parse(options.body) : {};
+    if (url.startsWith('https://openrouter.ai/')) {
+      if (url.endsWith('/decisions')) {
+        return { ok: true, json: async () => ({ answers: { approve: { type: 'noul', noul: 0.95 } } }) };
+      }
+      if (corps.max_tokens === 4000) appelsGeneration += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [{ message: { content: JSON.stringify({ decision: 'approve', risks: [], reason: 'TRUE-WITNESS-OK' }) } }],
+        }),
+      };
+    }
+    const repond = (donnees, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(donnees) });
+    if (url === depot) return repond({ default_branch: 'main' });
+    if (url === `${depot}/git/ref/heads/main`) return repond({ object: { sha: shaBase } });
+    if (url === `${depot}/git/refs`) return repond({}, 201);
+    if (url.startsWith(`${depot}/contents/`)) {
+      if (options.method !== 'PUT') return repond({}, 404);
+      const parent = shaTete;
+      fichiers.push({ filename: url.slice(`${depot}/contents/`.length), status: 'added' });
+      shaTete = String(fichiers.length).repeat(40);
+      return repond({ commit: { sha: shaTete, parents: [{ sha: parent }] } }, 201);
+    }
+    if (url === `${depot}/pulls`) {
+      return repond({ number: 7, html_url: 'https://github.com/trigorstudio/publictest_true/pull/7', head: { ref: corps.head, sha: shaTete }, base: { ref: corps.base, sha: shaBase } }, 201);
+    }
+    if (url === `${depot}/compare/${shaBase}...${shaTete}`) return repond({ files: fichiers });
+    if (url === `${depot}/pulls/7/merge` && corps.sha === shaTete) return repond({ merged: true });
+    return assert.fail(`appel inattendu : ${url}`);
+  });
+
+  const contribution = {
+    operation: 'add',
+    author: 'contributeur-web',
+    cell: { x: 0, y: 0 },
+    files: [
+      { path: 'contributions/chat-cosmonaute-1234.html', content: '<div class="chat">Miaou</div>\n' },
+      { path: 'contributions/chat-cosmonaute-1234.css', content: '.chat { color: white; }\n' },
+      { path: 'contributions/chat-cosmonaute-1234.json', content: '{"name":"Chat cosmonaute"}\n' },
+    ],
+    manifest: {
+      adds: 'Chat cosmonaute',
+      permissions: ['draw'],
+      files: [
+        'contributions/chat-cosmonaute-1234.html',
+        'contributions/chat-cosmonaute-1234.css',
+        'contributions/chat-cosmonaute-1234.json',
+      ],
+      texts: ['Chat cosmonaute'],
+    },
+  };
+
+  const res = mockResponse();
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': 'test' },
+    body: { projectId: 'publictest_true', contribution, preview: false },
+  }, res);
+
+  assert.equal(res.statusCode, 200, JSON.stringify(res.value));
+  assert.equal(appelsGeneration, 0, 'la confirmation ne doit pas régénérer la contribution');
+  assert.equal(res.value.fusionnee, true);
+  assert.equal(res.value.pullRequest.numero, 7);
 });
