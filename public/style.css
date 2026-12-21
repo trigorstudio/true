@@ -245,15 +245,18 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   align-items: center;
   gap: .3rem;
 }
-.pegi-badge {
+.pegi-badge, .permissivite-badge {
   font-size: .72rem;
   font-weight: 800;
   color: #06110e;
-  background: #79ffe1;
   border-radius: 4px;
   padding: .12rem .4rem;
   letter-spacing: .02em;
 }
+.pegi-badge { background: #79ffe1; }
+.permissivite-badge.yolo { background: #86efac; }
+.permissivite-badge.modere { background: #fdba74; }
+.permissivite-badge.strict { background: #fca5a5; }
 .flag-badge {
   font-size: .72rem;
   border-radius: 4px;

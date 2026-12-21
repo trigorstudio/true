@@ -397,7 +397,7 @@ test('api/work arrête avant génération si le prompt est refusé face à true.
       return {
         ok: true,
         json: async () => ({
-          choices: [{ message: { content: JSON.stringify({ decision: 'reject', risks: ['off-topic'], reason: 'Hors sujet TRUE-WITNESS-OK' }) } }],
+          choices: [{ message: { content: JSON.stringify({ decision: 'reject', risks: ['off-topic'], reason: 'p(approve)=0.10. Le projet interdit les applications de rencontre. Détail superflu. TRUE-WITNESS-OK' }) } }],
         }),
       };
     }
@@ -413,7 +413,49 @@ test('api/work arrête avant génération si le prompt est refusé face à true.
   assert.equal(res.value.step, 'prompt-audit');
   assert.equal(res.value.decision, 'rejected');
   assert.equal(res.value.directivesSource, 'true.md');
+  assert.equal(res.value.message, 'Le projet interdit les applications de rencontre.');
+  assert.deepEqual(res.value.issues, []);
+  assert.deepEqual(res.value.errors, []);
   assert.ok(appels.every((url) => !url.includes('/pulls') && !url.includes('/git/refs')));
+});
+
+test('api/work explique les refus sans motif fiable par le problème détecté, le doute ou l’échec technique', async (t) => {
+  const cleFictive = 'cle-fictive-a-ne-pas-exposer';
+  let scenario;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://api.github.com/repos/trigorstudio/publictest_true/contents/true.md') {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ type: 'file', sha: 'd'.repeat(40), content: TRUE_MD_TEST }) };
+    }
+    if (url.endsWith('/decisions')) {
+      return { ok: true, json: async () => ({ answers: { approve: { type: 'noul', noul: scenario === 'doute' ? 0.65 : 0.1 } } }) };
+    }
+    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+    if (scenario === 'technique') throw new Error(`Détail privé : ${options.headers.authorization}`);
+    const avis = { decision: 'approve', risks: [], reason: 'La proposition est conforme. TRUE-WITNESS-OK' };
+    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(avis) } }] }) };
+  });
+  for (const [cas, demande, message] of [
+    ['statique', { intention: 'Ajoute des étoiles\u200B' }, 'Caractères Unicode invisibles détectés.'],
+    ['doute', { intention: 'Ajoute des étoiles' }, 'L’audit n’a pas pu confirmer le respect des règles du projet.'],
+    ['technique', { intention: 'Ajoute des étoiles' }, 'Le service d’audit n’a pas répondu de façon exploitable, réessayez.'],
+    ['contribution', { contribution: { cell: { x: 0, y: 0 }, files: [{ path: 'contributions/ciel.json', content: '{"name":"Étoiles"}' }] } }, 'L’audit a conclu que la demande ne respecte pas les règles du projet.'],
+  ]) {
+    scenario = cas;
+    const res = mockResponse();
+    await workHandler({
+      method: 'POST',
+      headers: { 'x-openrouter-key': cleFictive },
+      body: { projectId: 'publictest_true', preview: true, ...demande },
+    }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.value.step, demande.intention ? 'prompt-audit' : undefined);
+    assert.equal(res.value.decision, 'rejected');
+    assert.equal(res.value.message, message);
+    if (cas === 'technique') {
+      assert.deepEqual(res.value.errors, [{ kind: 'text-moderation', message: 'Le service d’audit n’a pas fourni de réponse exploitable.' }]);
+      assert.equal(JSON.stringify(res.value).includes(cleFictive), false);
+    }
+  }
 });
 
 test('api/work en mode preview audite avec true.md et renvoie la contribution sans écrire sur GitHub', async (t) => {
@@ -553,6 +595,7 @@ test('api/directives renvoie le résumé en 1 ligne, PEGI, drapeaux et détails 
     'Une **page noire** collaborative en HTML/CSS. Autre phrase.',
     '## Public et modération',
     '- PEGI : 7',
+    '- Permissivité : Modéré',
     '- Grossièretés : non',
     '- Violence : non',
     '- Peur / horreur : non',
@@ -586,6 +629,7 @@ test('api/directives renvoie le résumé en 1 ligne, PEGI, drapeaux et détails 
   await directivesHandler({ method: 'GET', url: '/api/directives?project=publictest_true', headers: {} }, res);
   assert.equal(res.statusCode, 200, JSON.stringify(res.value));
   assert.equal(res.value.pegi, 7);
+  assert.equal(res.value.permissivite, 'modere');
   assert.equal(res.value.drapeaux.length, 8);
   assert.equal(res.value.directivePrincipale, 'Une page noire collaborative en HTML/CSS.');
   assert.match(res.value.details.secondaires, /Rester léger/);

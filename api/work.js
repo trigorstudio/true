@@ -34,6 +34,34 @@ function erreursAuditPubliques(erreurs) {
   }));
 }
 
+const ECHEC_AUDIT = 'Le service d’audit n’a pas répondu de façon exploitable, réessayez.';
+
+function phraseCourte(texte) {
+  if (typeof texte !== 'string') return '';
+  const propre = texte.replace(/\bp\(approve\)=\d+(?:\.\d+)?\.\s*/gi, '')
+    .replace(/\bTRUE-WITNESS-OK\b/g, '').replace(/\s+/g, ' ').trim();
+  const phrase = propre.split(/(?<=[.!?])\s+/)[0].trim();
+  if (!/[\p{L}\p{N}]/u.test(phrase)) return '';
+  if (phrase.length > 140) return `${phrase.slice(0, 139).replace(/\s+\S*$/, '')}…`;
+  return /[.!?…]$/.test(phrase) ? phrase : `${phrase}.`;
+}
+
+function motifRefus({ blockers, errors, issues, reviews }) {
+  if (errors.length || blockers.includes('review-unavailable') || blockers.includes('no-review')) {
+    return ECHEC_AUDIT;
+  }
+  for (const review of reviews) {
+    if (review.decision === 'approved' || review.criticDecision === 'approve' || review.witnessOk === false) continue;
+    const motif = phraseCourte(review.criticReason ?? review.reason);
+    if (motif) return motif;
+  }
+  const probleme = phraseCourte(issues[0]?.message);
+  if (probleme) return probleme;
+  if (blockers.includes('witness-failed')) return 'La réponse du service d’audit n’a pas pu être vérifiée, réessayez.';
+  if (blockers.some((blocage) => blocage.endsWith(':doubt'))) return 'L’audit n’a pas pu confirmer le respect des règles du projet.';
+  return 'L’audit a conclu que la demande ne respecte pas les règles du projet.';
+}
+
 // Nom de fichier lisible : minuscules, accents retirés, tirets.
 function slugifie(texte) {
   return String(texte || '')
@@ -203,11 +231,11 @@ export default async function handler(req, res) {
           reviews: (auditPrompt.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
           errors: erreursAuditPubliques(auditPrompt.errors),
           directivesSource: directives.source,
-          message: 'Le prompt a été refusé à l’audit (règles TRUE ou directives true.md du projet) : rien n’a été écrit, rien n’a été créé.',
+          message: motifRefus(auditPrompt),
         });
       }
-    } catch (error) {
-      return send(res, 400, { error: 'prompt-audit-failed', message: error.message, failClosed: true });
+    } catch {
+      return send(res, 400, { error: 'prompt-audit-failed', message: ECHEC_AUDIT, failClosed: true });
     }
 
     if (projet.mode === 'fragment') {
@@ -336,7 +364,7 @@ export default async function handler(req, res) {
         reviews: (verdict.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
         errors: erreursAuditPubliques(verdict.errors),
         directivesSource: directives.source,
-        message: 'Contribution refusée par TRUE : rien n’a été écrit sur GitHub.',
+        message: motifRefus(verdict),
       });
     }
 

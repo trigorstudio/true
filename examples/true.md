@@ -20,6 +20,7 @@ Chaque projet TRUE doit obligatoirement indiquer sa classification d'âge (type 
 `3`, `7`, `12`, `16` ou `18`) et répondre explicitement `oui` ou `non` pour chaque drapeau :
 
 - **PEGI** : 7 (7+)
+- **Permissivité** : Strict
 - **Grossièretés** : non
 - **Violence** : non
 - **Peur / horreur** : non

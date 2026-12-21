@@ -56,6 +56,7 @@ export default async function handler(req, res) {
       titre: directives.titre,
       directivePrincipale: resumeUneLigne(directives.nature || directives.primordiales || directives.introduction),
       pegi: directives.pegi,
+      permissivite: directives.permissivite,
       drapeaux: DRAPEAUX_CONTENU.map((drapeau) => ({
         id: drapeau.id,
         libelle: drapeau.libelle,
