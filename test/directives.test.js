@@ -1,13 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   chargeDirectives,
+  DRAPEAUX_CONTENU,
   formateDirectives,
   instructionsDirectives,
   parseDirectives,
+  REGLE_UNIVERSELLE_BOUTON,
 } from '../src/directives.js';
 import { reviewContribution } from '../src/index.js';
 import { consigneFragment, genereFragment } from '../src/generateur.js';
+
+const BLOC_CLASSIFICATION_ENFANT = `## Public et modération
+
+- **PEGI** : 7 (7+)
+- **Grossièretés** : non
+- **Violence** : non
+- **Peur / horreur** : non
+- **Sexualisation** : non
+- **Pornographie** : non
+- **Drogues / alcool** : non
+- **Jeux d'argent** : non
+- **Discrimination / haine** : non
+`;
 
 const EXEMPLE_ASSET_BOOK = `# The Asset Book
 
@@ -17,63 +33,130 @@ Ressources gratuites pour créateurs de jeux vidéo et leurs agents IA.
 
 Un site gratuit offrant des ressources réutilisables pour créer des jeux vidéo, lisible par les humains et par les agents IA.
 
+${BLOC_CLASSIFICATION_ENFANT}
+
 ## Priorités primordiales
 
 - Tout ce qui est ajouté doit rester compréhensible par les humains et récupérable en code par des agents IA.
-- Aucun lien ni renvoi vers des ressources extérieures.
-- Ne jamais changer la nature du projet (pas d'application de rencontre, pas de site vitrine hors-sujet).
+- On ajoute, on ne supprime ni ne détériore le travail existant.
 
 ## Priorités secondaires
 
 - Prioriser les ajouts de type code aux ajouts de type graphique.
 - Tolérer quelques petits éléments graphiques (créatures 2D, 3D low poly) sans surcharger le site ni le dépôt GitHub.
 
-## Ce qui fait refuser une contribution
+## Interdictions
 
-- Tout lien vers une ressource extérieure.
-- Tout changement de nature du projet ou ajout hors-sujet.
+- Aucun lien vers l'extérieur ni ressource distante.
+- Rien de payant, aucune publicité.
+- Aucun changement de nature du projet ni ajout hors-sujet.
 `;
 
-test('parseDirectives extrait nature, priorités primordiales, secondaires et refus', () => {
+test('parseDirectives extrait nature, PEGI, drapeaux, priorités et interdictions séparées', () => {
   const parsed = parseDirectives(EXEMPLE_ASSET_BOOK);
   assert.equal(parsed.titre, 'The Asset Book');
+  assert.equal(parsed.pegi, 7);
+  for (const d of DRAPEAUX_CONTENU) {
+    assert.equal(parsed.drapeaux[d.id], false);
+  }
   assert.equal(parsed.hasPriorities, true);
   assert.match(parsed.nature, /ressources réutilisables/);
   assert.match(parsed.primordiales, /compréhensible par les humains/);
-  assert.match(parsed.primordiales, /ressources extérieures/);
   assert.match(parsed.secondaires, /Prioriser les ajouts de type code/);
   assert.match(parsed.secondaires, /low poly/);
-  assert.match(parsed.refus, /changement de nature/);
+  assert.match(parsed.interdictions, /Aucun lien vers l'extérieur/);
+  assert.match(parsed.interdictions, /Rien de payant/);
+  assert.equal(parsed.refus, parsed.interdictions);
 });
 
-test('parseDirectives gère un true.md sans sections de priorités en conservant le texte brut', () => {
-  const parsed = parseDirectives('# Mon Jeu\n\nUn jeu en monde ouvert médiéval.');
-  assert.equal(parsed.titre, 'Mon Jeu');
+test('parseDirectives accepte PEGI 18 avec drapeaux autorisés et gère un true.md sans sections de priorités', () => {
+  const md = `# Jeu Mature
+
+Un jeu narratif sombre pour adultes.
+
+## Public et modération
+- PEGI : 18
+- Grossièretés : oui
+- Violence : oui
+- Peur / horreur : oui
+- Sexualisation : autorisé
+- Pornographie : non
+- Drogues / alcool : oui
+- Jeux d'argent : non
+- Discrimination / haine : interdit
+`;
+  const parsed = parseDirectives(md);
+  assert.equal(parsed.titre, 'Jeu Mature');
+  assert.equal(parsed.pegi, 18);
+  assert.equal(parsed.drapeaux.grossierete, true);
+  assert.equal(parsed.drapeaux.violence, true);
+  assert.equal(parsed.drapeaux.sexualisation, true);
+  assert.equal(parsed.drapeaux.pornographie, false);
+  assert.equal(parsed.drapeaux.discrimination, false);
   assert.equal(parsed.hasPriorities, false);
   const bloc = formateDirectives(parsed);
-  assert.match(bloc, /source unique : fichier true\.md/);
-  assert.match(bloc, /Un jeu en monde ouvert médiéval/);
+  assert.match(bloc, /PEGI 18/);
+  assert.match(bloc, /Grossièretés : autorisé/);
+  assert.match(bloc, /Pornographie : interdit/);
+  assert.match(bloc, /bouton « Contribuer avec TRUE protocol »/);
 });
 
-test('parseDirectives refuse un fichier true.md vide (fail closed)', () => {
+test('parseDirectives refuse en fail closed un true.md vide ou sans PEGI / drapeaux obligatoires', () => {
   assert.throws(() => parseDirectives('   \n  '), (erreur) => erreur.code === 'missing-true-md');
+
+  assert.throws(
+    () => parseDirectives('# Mon Jeu\n\n## Nature du projet\nUn monde ouvert médiéval.'),
+    (erreur) => erreur.code === 'invalid-true-md' && erreur.manquants.length === 1 + DRAPEAUX_CONTENU.length,
+  );
+
+  // Drapeau manquant
+  const sansPorno = EXEMPLE_ASSET_BOOK.replace(/- \*\*Pornographie\*\* : non\n/, '');
+  assert.throws(
+    () => parseDirectives(sansPorno),
+    (erreur) => erreur.code === 'invalid-true-md' && erreur.manquants.some((m) => /Pornographie/.test(m)),
+  );
+
+  // Incohérence PEGI < 18 avec pornographie autorisée
+  const incoherent = EXEMPLE_ASSET_BOOK.replace('- **Pornographie** : non', '- **Pornographie** : oui');
+  assert.throws(
+    () => parseDirectives(incoherent),
+    (erreur) => erreur.code === 'invalid-true-md' && /PEGI 18/.test(erreur.message),
+  );
 });
 
-test('instructionsDirectives intègre les priorités primordiales et secondaires selon le mode', () => {
+test('examples/true.md est valide selon parseDirectives et ne répète pas la règle du bouton dans ses priorités', () => {
+  const contenu = readFileSync(new URL('../examples/true.md', import.meta.url), 'utf8');
+  const parsed = parseDirectives(contenu);
+  assert.equal(parsed.pegi, 7);
+  assert.equal(parsed.drapeaux.pornographie, false);
+  assert.match(parsed.interdictions, /Aucun lien vers l'extérieur/);
+  assert.match(parsed.interdictions, /Rien de payant/);
+  assert.doesNotMatch(parsed.primordiales, /bouton/i);
+});
+
+test('instructionsDirectives intègre la règle universelle du bouton, PEGI, drapeaux, priorités et interdictions', () => {
   const parsed = parseDirectives(EXEMPLE_ASSET_BOOK);
   const promptInstr = instructionsDirectives(null, parsed, { mode: 'prompt' });
   assert.match(promptInstr, /audites l’intention/);
+  assert.match(promptInstr, /PEGI 7/);
+  assert.match(promptInstr, /Pornographie : interdit/);
   assert.match(promptInstr, /Priorités primordiales/);
   assert.match(promptInstr, /Priorités secondaires/);
-  assert.match(promptInstr, /change ou détourne la nature du projet/);
+  assert.match(promptInstr, /Interdictions/);
+  assert.match(promptInstr, /bouton « Contribuer avec TRUE protocol »/);
 
   const contribInstr = instructionsDirectives('Base modération.', parsed, { mode: 'contribution' });
   assert.match(contribInstr, /Base modération\./);
-  assert.match(contribInstr, /Priorités primordiales/);
+  assert.match(contribInstr, /classification PEGI/);
+  assert.match(contribInstr, /Interdictions/);
 
   const chunkInstr = instructionsDirectives(null, parsed, { mode: 'chunk' });
   assert.match(chunkInstr, /morceau de contribution/);
-  assert.match(chunkInstr, /Priorités primordiales/);
+  assert.match(chunkInstr, /bouton Contribuer TRUE/);
+
+  // Même sans directives, la règle universelle du bouton reste présente
+  const sansDirectives = instructionsDirectives('Base.', null);
+  assert.ok(sansDirectives.includes(REGLE_UNIVERSELLE_BOUTON));
 });
 
 test('chargeDirectives lit uniquement true.md à la racine du dépôt GitHub cible', async () => {
@@ -93,6 +176,7 @@ test('chargeDirectives lit uniquement true.md à la racine du dépôt GitHub cib
   assert.equal(directives.source, 'true.md');
   assert.equal(directives.sha, 'abc123');
   assert.equal(directives.titre, 'The Asset Book');
+  assert.equal(directives.pegi, 7);
   assert.equal(directives.hasPriorities, true);
 });
 
@@ -122,7 +206,7 @@ test('chargeDirectives échoue fermé (directives-unavailable) si GitHub renvoie
   );
 });
 
-test('reviewContribution transmet les directives true.md au critique et au modèle de décision', async () => {
+test('reviewContribution transmet PEGI, drapeaux, interdictions et règle bouton au critique et au modèle de décision', async () => {
   const directives = parseDirectives(EXEMPLE_ASSET_BOOK);
   const appels = [];
   const fetcher = async (url, options) => {
@@ -162,16 +246,18 @@ test('reviewContribution transmet les directives true.md au critique et au modè
   assert.equal(verdict.decision, 'approved');
   const appelCritique = appels.find((a) => a.url.endsWith('/chat/completions'));
   const appelDecision = appels.find((a) => a.url.endsWith('/decisions'));
-  assert.match(appelCritique.body.messages[0].content, /The Asset Book/);
-  assert.match(appelCritique.body.messages[0].content, /Priorités primordiales/);
+  assert.match(appelCritique.body.messages[0].content, /PEGI 7/);
+  assert.match(appelCritique.body.messages[0].content, /Interdictions/);
   assert.match(appelDecision.body.questions.approve.instructions, /The Asset Book/);
-  assert.match(appelDecision.body.questions.approve.instructions, /Priorités secondaires/);
+  assert.match(appelDecision.body.questions.approve.instructions, /bouton « Contribuer avec TRUE protocol »/);
 });
 
-test('consigneFragment et genereFragment incluent les directives true.md dans la consigne système', async () => {
+test('consigneFragment et genereFragment incluent la règle universelle du bouton et les directives true.md', async () => {
+  assert.match(consigneFragment(null), /bouton « Contribuer avec TRUE protocol »/);
   const directives = parseDirectives(EXEMPLE_ASSET_BOOK);
   assert.match(consigneFragment(directives), /The Asset Book/);
-  assert.match(consigneFragment(directives), /Priorités primordiales/);
+  assert.match(consigneFragment(directives), /PEGI 7/);
+  assert.match(consigneFragment(directives), /Interdictions/);
 
   let systemeEnvoye = '';
   const fetchImpl = async (url, options) => {
@@ -187,5 +273,6 @@ test('consigneFragment et genereFragment incluent les directives true.md dans la
 
   await genereFragment({ intention: 'Une créature 2D simple', cle: 'sk-or-test', directives, fetchImpl });
   assert.match(systemeEnvoye, /The Asset Book/);
+  assert.match(systemeEnvoye, /PEGI 7/);
   assert.match(systemeEnvoye, /Priorités secondaires/);
 });

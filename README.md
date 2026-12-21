@@ -55,11 +55,21 @@ Tout projet qui intègre TRUE doit placer un fichier `true.md` à la racine de s
 fichier depuis le dépôt cible — jamais depuis le client ni ailleurs — pour connaître :
 
 - la **nature du projet** (immuable : une contribution ne peut pas détourner le projet) ;
-- les **priorités primordiales** (obligatoires : tout conflit entraîne un refus) ;
+- le **public et la modération (obligatoires)** : une classification d'âge type **PEGI**
+  (`3`, `7`, `12`, `16` ou `18`) et les **drapeaux de contenu** (`oui`/`non` pour
+  grossièretés, violence, peur/horreur, sexualisation, pornographie, drogues/alcool,
+  jeux d'argent, discrimination/haine) ;
+- les **priorités primordiales** (ce que le projet doit accomplir, sans y mélanger les interdictions) ;
 - les **priorités secondaires** (préférences à respecter et favoriser) ;
-- les **motifs de refus**.
+- les **interdictions** (section dédiée, incluant les bases comme aucun lien vers
+  l'extérieur, rien de payant, aucun contenu dépassant le PEGI/les drapeaux déclarés).
 
-Si `true.md` est absent ou illisible, TRUE échoue fermé (`missing-true-md`) et n'écrit rien.
+La visibilité permanente du bouton « Contribuer avec TRUE protocol » est une **règle
+universelle** appliquée automatiquement par TRUE sur tous les projets : inutile de
+l'écrire dans `true.md`.
+
+Si `true.md` est absent (`missing-true-md`), incomplet sur le PEGI ou les drapeaux
+(`invalid-true-md`), ou illisible, TRUE échoue fermé et n'écrit rien.
 
 Le bouton ouvre une vraie fenêtre hébergée par TRUE. Ce choix est important : le site qui
 intègre le bouton ne peut pas lire la clé OpenRouter saisie dans cette fenêtre. À terme, `Work`

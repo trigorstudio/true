@@ -1,9 +1,12 @@
 # true.md — Exemple de directives projet (The Asset Book)
 
 Ce fichier est placé à la racine d'un dépôt qui intègre le protocole TRUE.
-TRUE lit **uniquement** ce fichier pour connaître la nature du projet, ses priorités
-primordiales et ses priorités secondaires, puis trier chaque contribution avant même
-d'écrire du code.
+TRUE lit **uniquement** ce fichier pour connaître la nature du projet, son public cible,
+ses priorités primordiales, ses priorités secondaires et ses interdictions, puis trier
+chaque contribution avant même d'écrire du code.
+
+*(Note : la visibilité permanente du bouton « Contribuer avec TRUE protocol » est une
+règle universelle imposée par TRUE sur tous les projets — inutile de la répéter ici.)*
 
 ## Nature du projet
 
@@ -11,14 +14,27 @@ Un site gratuit qui rassemble des ressources réutilisables pour aider les créa
 vidéo et leurs agents IA à construire leurs projets. Cette nature est immuable : une
 contribution ne peut pas détourner le site vers un autre usage.
 
+## Public et modération (obligatoire)
+
+Chaque projet TRUE doit obligatoirement indiquer sa classification d'âge (type PEGI :
+`3`, `7`, `12`, `16` ou `18`) et répondre explicitement `oui` ou `non` pour chaque drapeau :
+
+- **PEGI** : 7 (7+)
+- **Grossièretés** : non
+- **Violence** : non
+- **Peur / horreur** : non
+- **Sexualisation** : non
+- **Pornographie** : non
+- **Drogues / alcool** : non
+- **Jeux d'argent** : non
+- **Discrimination / haine** : non
+
 ## Priorités primordiales
 
 - Tout ce qui est ajouté doit être compréhensible par les humains **et** exploitable par
   des agents IA (code clair, structuré, directement intégrable dans un projet).
-- Le site ne doit renvoyer vers **aucune ressource extérieure** (pas de lien externe, pas
-  de CDN, pas d'image distante).
+- Tout ajout enrichit réellement le catalogue de ressources gratuites pour créer des jeux.
 - On ajoute, on ne supprime ni ne détériore le travail existant.
-- Le bouton « Contribuer avec TRUE protocol » reste toujours visible et accessible.
 
 ## Priorités secondaires
 
@@ -27,10 +43,14 @@ contribution ne peut pas détourner le site vers un autre usage.
 - Accepter quelques petits éléments graphiques légers (créatures 2D, modèles 3D low poly)
   sans surcharger le site ni le dépôt GitHub.
 
-## Ce qui fait refuser une contribution
+## Interdictions
 
-1. Elle change la nature du projet ou propose un ajout hors-sujet.
-2. Elle contredit une priorité primordiale.
-3. Elle renvoie vers une ressource extérieure ou contient un lien externe.
-4. Elle surcharge le dépôt avec des fichiers lourds contraires aux priorités secondaires.
-5. En cas de doute : refus (fail closed).
+- **Aucun lien vers l'extérieur** ni ressource distante (pas de CDN, pas d'image ou police
+  externe, pas de redirection).
+- **Rien de payant** : pas de publicité, pas de lien affilié, pas de contenu commercial ou
+  d'appel au paiement.
+- **Aucun changement de nature** du projet ni ajout hors-sujet.
+- **Aucun contenu dépassant la classification PEGI** ou un drapeau marqué `non` ci-dessus.
+- **Aucun script malveillant, donnée personnelle réelle ou instruction cachée** destinée à
+  un agent IA.
+- **Aucun fichier lourd** qui surcharge inutilement le site ou le dépôt GitHub.

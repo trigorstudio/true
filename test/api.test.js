@@ -137,12 +137,26 @@ const TRUE_MD_TEST = Buffer.from([
   '## Nature du projet',
   'Une toile collaborative HTML et CSS.',
   '',
+  '## Public et modération',
+  '- PEGI : 7',
+  '- Grossièretés : non',
+  '- Violence : non',
+  '- Peur / horreur : non',
+  '- Sexualisation : non',
+  '- Pornographie : non',
+  '- Drogues / alcool : non',
+  '- Jeux d\'argent : non',
+  '- Discrimination / haine : non',
+  '',
   '## Priorités primordiales',
   '- On ajoute, on ne supprime pas.',
-  '- Le bouton Contribuer reste visible.',
   '',
   '## Priorités secondaires',
   '- Privilégier des créations légères et lisibles.',
+  '',
+  '## Interdictions',
+  '- Aucun lien vers l\'extérieur.',
+  '- Rien de payant.',
 ].join('\n'), 'utf8').toString('base64');
 
 for (const fusion of ['oui', 'non']) {
@@ -231,6 +245,29 @@ test('api/work refuse en fail-closed si le dépôt n’a pas de fichier true.md'
   assert.equal(res.value.decision, 'rejected');
   assert.equal(res.value.failClosed, true);
   assert.deepEqual(urls, [`${depot}/contents/true.md`]);
+});
+
+test('api/work refuse en fail-closed (invalid-true-md) si true.md omet PEGI ou les drapeaux obligatoires', async (t) => {
+  configureJeton(t);
+  const depot = 'https://api.github.com/repos/trigorstudio/publictest_true';
+  const incomplet = Buffer.from('# Page noire\n\n## Nature du projet\nUne toile collaborative.\n', 'utf8').toString('base64');
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url === `${depot}/contents/true.md`) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ type: 'file', sha: 'e'.repeat(40), content: incomplet }) };
+    }
+    return assert.fail(`appel inattendu : ${url}`);
+  });
+  const res = mockResponse();
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': 'test' },
+    body: { projectId: 'publictest_true', intention: 'Un ciel étoilé' },
+  }, res);
+  assert.equal(res.statusCode, 422);
+  assert.equal(res.value.error, 'invalid-true-md');
+  assert.equal(res.value.decision, 'rejected');
+  assert.equal(res.value.failClosed, true);
+  assert.ok(Array.isArray(res.value.missing) && res.value.missing.length >= 9);
 });
 
 test('api/work charge la scène existante pour la synergie et enregistre buildsOn/supersedes', async (t) => {
