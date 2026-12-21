@@ -3,6 +3,7 @@ import { cheminContribution, ouvreEtFusionne } from '../src/workflow.js';
 import { jetonPour } from '../src/githubapp.js';
 import { genereCase, genereFragment } from '../src/generateur.js';
 import { cheminAutorise, projetPour } from '../src/projects.js';
+import { chargeDirectives } from '../src/directives.js';
 
 function readBody(req) {
   if (req.body) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
@@ -102,11 +103,59 @@ export default async function handler(req, res) {
   let contribution = demande.contribution;
   let cellule = null;
 
-  if (!contribution && demande.intention && projet.mode === 'fragment') {
+  if (!contribution && (!demande.intention || (projet.mode !== 'fragment' && projet.mode !== 'cell'))) {
+    return send(res, 400, {
+      error: 'contribution-manquante',
+      message: 'Envoyez soit une intention libre (intention + cell), soit une contribution '
+        + 'structurée (cell, type, variant, note, interactions, manifest) avec ses fichiers.',
+      format: 'contributions/<x>,<y>.json — voir true.md du projet cible',
+    });
+  }
+
+  if (contribution) {
+    if (!Number.isInteger(contribution?.cell?.x) || !Number.isInteger(contribution?.cell?.y)) {
+      return send(res, 400, {
+        error: 'contribution-manquante',
+        message: 'Envoyez soit une intention libre (intention + cell), soit une contribution '
+          + 'structurée (cell, type, variant, note, interactions, manifest) avec ses fichiers.',
+        format: 'contributions/<x>,<y>.json — voir true.md du projet cible',
+      });
+    }
+    const fichiersSoumis = contribution.files;
+    if (!Array.isArray(fichiersSoumis) || !fichiersSoumis.length
+      || fichiersSoumis.some((fichier) => !cheminPermis(fichier?.path) || typeof fichier.content !== 'string')
+      || new Set(fichiersSoumis.map((fichier) => fichier.path)).size !== fichiersSoumis.length) {
+      return send(res, 400, { error: 'invalid-path', message: 'Fichiers non autorisés pour ce projet.' });
+    }
+  }
+
+  // Source unique des directives projet : le fichier `true.md` à la racine du dépôt cible.
+  // On n'accepte jamais de directives fournies par le client ou par une autre source.
+  let directives;
+  try {
+    directives = await chargeDirectives({ repo: projet.repo, token: jeton });
+  } catch (error) {
+    if (error.code === 'missing-true-md') {
+      return send(res, 422, {
+        error: 'missing-true-md',
+        decision: 'rejected',
+        failClosed: true,
+        message: 'Ce projet n’a pas de fichier true.md à sa racine : TRUE refuse la contribution faute de directives projet.',
+      });
+    }
+    return send(res, 502, {
+      error: 'directives-unavailable',
+      decision: 'rejected',
+      failClosed: true,
+      message: `Impossible de lire les directives true.md du projet : ${error.message}`,
+    });
+  }
+
+  if (!contribution && demande.intention) {
     const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
 
-    // ÉTAPE 1 — audit du prompt seul, avant d'écrire quoi que ce soit. Le texte de
-    // l'utilisateur est modéré avec sa clé ; un drapeau rouge arrête tout ici.
+    // ÉTAPE 1 — audit du prompt seul contre les règles TRUE et le fichier true.md du projet,
+    // avant d'écrire quoi que ce soit. Un refus ici arrête tout.
     try {
       // Le prompt seul : un fichier « texte » d'une ligne sert de porteur à la modération.
       // (Sans fichier, la voie est dite « review » faute de matière à revoir et le verdict
@@ -124,7 +173,7 @@ export default async function handler(req, res) {
           },
           files: [{ path: 'prompt.json', content: textePrompt }],
         },
-        { policy: politique, openRouterKey: cle },
+        { policy: politique, openRouterKey: cle, directives, auditMode: 'prompt' },
       );
       if (auditPrompt.decision !== 'approved') {
         return send(res, 200, {
@@ -133,90 +182,93 @@ export default async function handler(req, res) {
           lane: auditPrompt.lane,
           cost: auditPrompt.cost,
           blockers: auditPrompt.blockers,
-          message: 'Le prompt a été refusé à l’audit : rien n’a été écrit, rien n’a été créé.',
+          reviews: (auditPrompt.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
+          directivesSource: directives.source,
+          message: 'Le prompt a été refusé à l’audit (règles TRUE ou directives true.md du projet) : rien n’a été écrit, rien n’a été créé.',
         });
       }
     } catch (error) {
       return send(res, 400, { error: 'prompt-audit-failed', message: error.message, failClosed: true });
     }
 
-    let fragment;
-    try {
-      fragment = await genereFragment({ intention: demande.intention, cle, contexte });
-    } catch (error) {
-      return send(res, 422, {
-        error: 'generation-failed',
-        message: `Impossible de construire la contribution : ${error.message}`,
-      });
+    if (projet.mode === 'fragment') {
+      let fragment;
+      try {
+        fragment = await genereFragment({ intention: demande.intention, cle, contexte, directives });
+      } catch (error) {
+        return send(res, 422, {
+          error: 'generation-failed',
+          message: `Impossible de construire la contribution : ${error.message}`,
+        });
+      }
+      const suffixe = Math.random().toString(16).slice(2, 6);
+      const baseFinale = `contributions/${slugifie(fragment.name) || 'contribution'}-${suffixe}`;
+      const meta = {
+        name: fragment.name,
+        createdAt: new Date().toISOString(),
+        ...(contexte.cell ? { cell: contexte.cell } : {}),
+        scope: contexte.scope === 'world' ? 'world' : 'cell',
+        author: 'contributeur-web',
+        note: String(demande.intention).slice(0, 240),
+      };
+      const fichiers = [
+        { path: `${baseFinale}.html`, content: `${fragment.html}\n` },
+        { path: `${baseFinale}.css`, content: `/* ${fragment.name} */\n${fragment.css}\n` },
+        { path: `${baseFinale}.json`, content: `${JSON.stringify(meta, null, 2)}\n` },
+      ];
+      contribution = {
+        operation: 'add',
+        author: 'contributeur-web',
+        cell: contexte.cell || { x: 0, y: 0 },
+        files: fichiers,
+        manifest: {
+          adds: fragment.name,
+          permissions: ['draw'],
+          files: fichiers.map((f) => f.path),
+          texts: [fragment.name, meta.note],
+          model: 'deepseek/deepseek-v4.1-flash-1214',
+          intention: String(demande.intention).slice(0, 240),
+        },
+      };
     }
-    const suffixe = Math.random().toString(16).slice(2, 6);
-    const baseFinale = `contributions/${slugifie(fragment.name) || 'contribution'}-${suffixe}`;
-    const meta = {
-      name: fragment.name,
-      createdAt: new Date().toISOString(),
-      ...(contexte.cell ? { cell: contexte.cell } : {}),
-      scope: contexte.scope === 'world' ? 'world' : 'cell',
-      author: 'contributeur-web',
-      note: String(demande.intention).slice(0, 240),
-    };
-    const fichiers = [
-      { path: `${baseFinale}.html`, content: `${fragment.html}\n` },
-      { path: `${baseFinale}.css`, content: `/* ${fragment.name} */\n${fragment.css}\n` },
-      { path: `${baseFinale}.json`, content: `${JSON.stringify(meta, null, 2)}\n` },
-    ];
-    contribution = {
-      operation: 'add',
-      author: 'contributeur-web',
-      cell: contexte.cell || { x: 0, y: 0 },
-      files: fichiers,
-      manifest: {
-        adds: fragment.name,
-        permissions: ['draw'],
-        files: fichiers.map((f) => f.path),
-        texts: [fragment.name, meta.note],
-        model: 'deepseek/deepseek-v4.1-flash-1214',
-        intention: String(demande.intention).slice(0, 240),
-      },
-    };
-  }
 
-  if (!contribution && demande.intention && projet.mode === 'cell') {
-    const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
-    try {
-      cellule = await genereCase({ intention: demande.intention, cle, contexte });
-    } catch (error) {
-      return send(res, 422, {
-        error: 'generation-failed',
-        message: `Impossible de construire la contribution : ${error.message}`,
-        note: 'Reformulez votre intention, ou fournissez directement le JSON de la contribution.',
-      });
+    if (projet.mode === 'cell') {
+      try {
+        cellule = await genereCase({ intention: demande.intention, cle, contexte, directives });
+      } catch (error) {
+        return send(res, 422, {
+          error: 'generation-failed',
+          message: `Impossible de construire la contribution : ${error.message}`,
+          note: 'Reformulez votre intention, ou fournissez directement le JSON de la contribution.',
+        });
+      }
+      const cell = contexte.cell || {};
+      const destination = Number.isInteger(cell.x) && Number.isInteger(cell.y)
+        ? cheminContribution(cell)
+        : `contributions/${Date.now().toString(36)}.json`;
+      const fichier = {
+        ...(contexte.cell ? { cell: contexte.cell } : {}),
+        type: cellule.type,
+        variant: cellule.variant,
+        details: cellule.details || [],
+        note: cellule.note,
+        interactions: cellule.interactions,
+        author: 'contributeur-web',
+        context: contexte,
+        manifest: {
+          adds: cellule.note ? cellule.note.slice(0, 120) : `une contribution ${cellule.type}`,
+          permissions: ['draw'],
+          files: [destination],
+          texts: [cellule.note, ...cellule.interactions.filter((i) => i.text).map((i) => i.text)],
+          model: 'deepseek/deepseek-v4.1-flash-1214',
+          intention: String(demande.intention).slice(0, 240),
+        },
+      };
+      contribution = {
+        ...fichier,
+        files: [{ path: destination, content: JSON.stringify(fichier, null, 2) }],
+      };
     }
-    const cell = contexte.cell || {};
-    const destination = Number.isInteger(cell.x) && Number.isInteger(cell.y)
-      ? cheminContribution(cell)
-      : `contributions/${Date.now().toString(36)}.json`;
-    const fichier = {
-      ...(contexte.cell ? { cell: contexte.cell } : {}),
-      type: cellule.type,
-      variant: cellule.variant,
-      details: cellule.details || [],
-      note: cellule.note,
-      interactions: cellule.interactions,
-      author: 'contributeur-web',
-      context: contexte,
-      manifest: {
-        adds: cellule.note ? cellule.note.slice(0, 120) : `une contribution ${cellule.type}`,
-        permissions: ['draw'],
-        files: [destination],
-        texts: [cellule.note, ...cellule.interactions.filter((i) => i.text).map((i) => i.text)],
-        model: 'deepseek/deepseek-v4.1-flash-1214',
-        intention: String(demande.intention).slice(0, 240),
-      },
-    };
-    contribution = {
-      ...fichier,
-      files: [{ path: destination, content: JSON.stringify(fichier, null, 2) }],
-    };
   }
 
   if (!Number.isInteger(contribution?.cell?.x) || !Number.isInteger(contribution?.cell?.y)) {
@@ -235,7 +287,12 @@ export default async function handler(req, res) {
       || new Set(fichiers.map((fichier) => fichier.path)).size !== fichiers.length) {
       return send(res, 400, { error: 'invalid-path', message: 'Fichiers non autorisés pour ce projet.' });
     }
-    const verdict = await reviewContribution(contribution, { policy: politique, openRouterKey: cle });
+    const verdict = await reviewContribution(contribution, {
+      policy: politique,
+      openRouterKey: cle,
+      directives,
+      auditMode: 'contribution',
+    });
 
     if (verdict.decision !== 'approved') {
       return send(res, 200, {
@@ -246,6 +303,7 @@ export default async function handler(req, res) {
         issues: verdict.issues,
         reviews: (verdict.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
         errors: verdict.errors,
+        directivesSource: directives.source,
         message: 'Contribution refusée par TRUE : rien n’a été écrit sur GitHub.',
       });
     }
@@ -258,6 +316,7 @@ export default async function handler(req, res) {
         cost: verdict.cost,
         contribution,
         cellule,
+        directivesSource: directives.source,
         message: 'Aperçu prêt : vérifiez le rendu puis confirmez ou annulez l’ajout.',
       });
     }
@@ -281,6 +340,7 @@ export default async function handler(req, res) {
       fusionnee: resultat.fusionnee,
       motif: resultat.motif,
       authentification: authentification.voie,
+      directivesSource: directives.source,
       message: resultat.fusionnee
         ? 'Contribution vérifiée par TRUE : pull request créée puis fusionnée.'
         : 'Contribution vérifiée : pull request créée, en attente de relecture humaine.',

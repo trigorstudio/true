@@ -2,6 +2,7 @@ import { analyzeContribution } from './static.js';
 import { evaluateGreenLane, escalationCost } from './road.js';
 import { OpenRouterReviewer, chooseReviewer } from './openrouter.js';
 import { initialReputation } from './reputation.js';
+import { instructionsDirectives } from './directives.js';
 
 function normalizeDecision(value) {
   if (value === 'approve' || value === 'approved') return 'approved';
@@ -44,6 +45,14 @@ export async function reviewContribution(contribution, options = {}) {
   });
 
   const texts = analyses.flatMap((file) => file.texts.map((text) => ({ ...text, path: file.path })));
+  const directives = options.directives || null;
+  const auditMode = options.auditMode || 'contribution';
+  const moderationInstructions = instructionsDirectives(
+    policy.escalation?.moderationInstructions,
+    directives,
+    { mode: auditMode }
+  );
+  const chunkInstructions = instructionsDirectives(null, directives, { mode: 'chunk' });
   const reviews = [];
   const errors = [];
   let textVerdict = null;
@@ -51,7 +60,7 @@ export async function reviewContribution(contribution, options = {}) {
 
   if (texts.length) {
     try {
-      textVerdict = await reviewer.moderateTexts(texts, witnessToken, policy.escalation?.moderationInstructions);
+      textVerdict = await reviewer.moderateTexts(texts, witnessToken, moderationInstructions);
       reviews.push({ kind: 'text-moderation', model, ...textVerdict, decision: normalizeDecision(textVerdict.decision) });
     } catch (error) {
       errors.push({ kind: 'text-moderation', message: error.message });
@@ -62,7 +71,7 @@ export async function reviewContribution(contribution, options = {}) {
     const chunks = chunksForReview(analyses);
     for (const chunk of chunks) {
       try {
-        const verdict = await reviewer.reviewChunk(chunk, witnessToken);
+        const verdict = await reviewer.reviewChunk(chunk, witnessToken, chunkInstructions);
         reviews.push({ kind: 'chunk-review', path: chunk.path, model, ...verdict, decision: normalizeDecision(verdict.decision) });
       } catch (error) {
         errors.push({ kind: 'chunk-review', path: chunk.path, message: error.message });
