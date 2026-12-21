@@ -35,6 +35,7 @@ test('la fenêtre connect hébergée est compacte, sans texte inutile, avec dire
 test('la home expose le snippet et la présentation du protocole', () => {
   assert.match(home, /collab with recursive self review/);
   assert.match(home, /TRUE protocol:/);
+  assert.match(home, /Transparent Review,<br>User Evaluation/);
   assert.match(home, /Ajoutez ça à votre projet/);
   assert.match(home, /true-connect project="VOTRE_PROJET"/);
   assert.match(home, /Comment ça marche/);
