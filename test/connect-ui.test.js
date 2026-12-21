@@ -700,4 +700,24 @@ test('le bouton Historique enregistre le prompt complet, la vérification et les
   assert.match(rendu, /Raison complète de vérification/);
   assert.match(rendu, /Consigne complète de modération/);
   assert.match(rendu, /165 tokens/);
+
+  // Chaque appel validé/refusé est un <details> dépliable/repliable
+  const entryDetails = ids.get('history-zone').children.find((c) => c.tag === 'details' && c.className === 'history-entry');
+  assert.ok(entryDetails, 'chaque entrée d’historique doit être repliable (<details>)');
+  assert.ok(entryDetails.children.some((c) => c.tag === 'summary'), 'chaque entrée doit avoir un <summary> cliquable');
+
+  // Le bouton Fermer referme le panneau Historique
+  function findButton(node, label) {
+    if (!node) return null;
+    if (node.tag === 'button' && node.textContent === label) return node;
+    for (const child of (node.children || [])) {
+      const found = findButton(child, label);
+      if (found) return found;
+    }
+    return null;
+  }
+  const closeBtn = findButton(ids.get('history-zone'), 'Fermer');
+  assert.ok(closeBtn, 'le panneau Historique doit avoir un bouton Fermer');
+  await closeBtn.trigger('click');
+  assert.equal(ids.get('history-zone').hidden, true);
 });
