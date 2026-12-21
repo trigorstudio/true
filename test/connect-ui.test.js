@@ -26,6 +26,7 @@ test('la fenêtre connect hébergée est compacte, sans texte inutile, avec dire
   assert.match(connectPage, /id="prompt"/);
   assert.match(connectPage, /id="work"/);
   assert.match(connectPageScript, /Connect with OpenRouter/);
+  assert.match(connectPageScript, /'key_label', 'TRUE protocol'/);
   assert.equal(/save\.textContent = 'Secure'/.test(connectPageScript), false, 'pas de bouton Secure');
   assert.match(connectPageScript, /options\.hidden = !input\.value\.trim\(\)/);
   assert.match(connectPageScript, /OpenRouter key secured/);
@@ -376,4 +377,71 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   assert.equal(appelsFetch.length, 4);
   assert.equal(appelsFetch[3].body.preview, false);
   assert.equal(fenetreFermee, true);
+});
+
+test('retour OpenRouter OAuth restaure le projet et le prompt même si callback_url perd ses paramètres', async () => {
+  const storage = new Map([
+    ['true.openrouter.pkce.verifier', 'v'.repeat(43)],
+    ['true.openrouter.pkce.method', 'S256'],
+    ['true.openrouter.pkce.return', JSON.stringify({ search: '?repo=trigorstudio%2Fpublictest_true', prompt: 'ciel étoilé' })],
+  ]);
+  const mockStore = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
+  function makeEl(tag) {
+    return {
+      tag,
+      children: [],
+      attributes: new Map(),
+      hidden: false,
+      value: '',
+      textContent: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener() {},
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      focus() {},
+    };
+  }
+  const ids = new Map([
+    'repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state',
+    'preview-mode', 'preview-mode-label', 'preview-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, makeEl('div')]));
+  ids.get('preview-mode').checked = true;
+
+  let replacedUrl = '';
+  let authCall = null;
+  runInNewContext(connectPageScript, {
+    URL,
+    URLSearchParams,
+    fetch: async (url, opts) => {
+      if (url === '/api/openrouter-auth') {
+        authCall = JSON.parse(opts.body);
+        return { ok: true, json: async () => ({ key: 'sk-or-v1-restored-oauth' }) };
+      }
+      return { ok: false, json: async () => ({}) };
+    },
+    window: {
+      location: { href: 'https://true-lemon.vercel.app/connect.html?code=cb-123', search: '?code=cb-123' },
+      history: { replaceState: (_s, _t, u) => { replacedUrl = u; } },
+      sessionStorage: mockStore,
+      localStorage: mockStore,
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || null,
+      createElement: makeEl,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(ids.get('repo').textContent, 'trigorstudio/publictest_true');
+  assert.equal(ids.get('prompt').value, 'ciel étoilé');
+  assert.equal(authCall.code, 'cb-123');
+  assert.equal(storage.get('true.openrouter.persist'), 'sk-or-v1-restored-oauth');
+  assert.match(replacedUrl, /repo=trigorstudio%2Fpublictest_true/);
+  assert.equal(replacedUrl.includes('code='), false);
 });
