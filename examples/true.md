@@ -21,6 +21,7 @@ Chaque projet TRUE doit obligatoirement indiquer sa classification d'âge (type 
 
 - **PEGI** : 7 (7+)
 - **Permissivité** : Strict
+- **Fusion automatique** : non
 - **Grossièretés** : non
 - **Violence** : non
 - **Peur / horreur** : non
