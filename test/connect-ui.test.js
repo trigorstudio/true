@@ -172,9 +172,10 @@ test('le manifeste de GitHub App demande les droits d’écriture nécessaires a
   assert.match(manifeste, /true-lemon\.vercel\.app/);
 });
 
-test('après une fusion, la fenêtre TRUE prévient la page hôte sans se fermer automatiquement', () => {
+test('après une fusion, la fenêtre TRUE prévient la page hôte, désactive le bouton et se ferme', () => {
   assert.match(connectPageScript, /postMessage\(\{ type: 'true:merged'/);
-  assert.equal(/window\.close\(\)/.test(connectPageScript), false, 'l’utilisateur ferme lui-même la fenêtre après avoir vu l’historique');
+  assert.match(connectPageScript, /window\.close\(\)/);
+  assert.match(connectPageScript, /workButton\.disabled = true/);
   assert.match(connectPage, /id="history-toggle"/);
   assert.match(connectPage, /id="history-zone"/);
   assert.match(connectEmbed, /addEventListener\('message'/);
@@ -422,15 +423,32 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   assert.equal(ids.get('preview-zone').hidden, true);
   assert.equal(fenetreFermee, false);
 
-  // 3) Nouvel aperçu puis confirmation : publie la contribution et laisse la fenêtre ouverte
+  // 3) Nouvel aperçu, bouton Modifier (reprompt avec previousContribution), puis confirmation :
+  //    publie la contribution, désactive le bouton Voir l'aperçu et ferme la fenêtre
   await ids.get('work').trigger('click');
+  const modifyBtn = findById(ids.get('preview-zone'), 'modify-preview');
+  const editBox = findById(ids.get('preview-zone'), 'preview-edit-box');
+  const editInput = findById(ids.get('preview-zone'), 'modify-prompt');
+  const applyModifyBtn = findById(ids.get('preview-zone'), 'apply-modify');
+  assert.ok(modifyBtn, 'un bouton Modifier doit être à côté de Confirmer');
+  assert.equal(editBox.hidden, true);
+  await modifyBtn.trigger('click');
+  assert.equal(editBox.hidden, false);
+  editInput.value = 'Rends le soleil plus brillant';
+  await applyModifyBtn.trigger('click');
+  assert.equal(appelsFetch.length, 3);
+  assert.equal(appelsFetch[2].body.preview, true);
+  assert.equal(appelsFetch[2].body.intention, 'Rends le soleil plus brillant');
+  assert.deepEqual(appelsFetch[2].body.previousContribution, contributionApercu);
+
   const confirmBtn = findById(ids.get('preview-zone'), 'confirm-work');
   assert.ok(confirmBtn);
   await confirmBtn.trigger('click');
-  assert.equal(appelsFetch.length, 3);
-  assert.equal(appelsFetch[2].body.preview, false);
-  assert.deepEqual(appelsFetch[2].body.contribution, contributionApercu);
-  assert.equal(fenetreFermee, false);
+  assert.equal(appelsFetch.length, 4);
+  assert.equal(appelsFetch[3].body.preview, false);
+  assert.deepEqual(appelsFetch[3].body.contribution, contributionApercu);
+  assert.equal(ids.get('work').disabled, true, 'le bouton Voir l’aperçu reste désactivé après validation');
+  assert.equal(fenetreFermee, true, 'la fenêtre se ferme après validation et fusion');
   assert.equal(messagesParent.length, 1);
   assert.equal(messagesParent[0].type, 'true:merged');
 
@@ -441,9 +459,9 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   assert.equal(ids.get('preview-mode-label').textContent, 'Ajout automatique');
   assert.equal(ids.get('work').textContent, 'Work');
   await ids.get('work').trigger('click');
-  assert.equal(appelsFetch.length, 4);
-  assert.equal(appelsFetch[3].body.preview, false);
-  assert.equal(fenetreFermee, false);
+  assert.equal(appelsFetch.length, 5);
+  assert.equal(appelsFetch[4].body.preview, false);
+  assert.equal(fenetreFermee, true);
 
   const status = ids.get('status');
   Object.defineProperty(status, 'innerHTML', {

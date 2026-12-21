@@ -823,24 +823,29 @@
     historyZone.replaceChildren(head, ...items);
   }
 
+  let publiee = false;
+
   function traiterPublication(response, result) {
     if (result.decision && result.decision !== 'approved') {
       setStatus(result.message || 'L’audit n’a pas validé la demande.', 'error');
       return;
     }
     if (result.pullRequest) {
+      publiee = true;
+      workButton.disabled = true;
       const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
       setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
         + (result.fusionnee
-          ? 'La page s’est mise à jour ; consultez l’historique ou fermez cette fenêtre quand vous voulez.'
+          ? 'La page s’est mise à jour, fermeture de la fenêtre…'
           : result.pullRequest.url),
       response.ok ? 'ok' : 'error');
       if (result.fusionnee) {
-        // On prévient la page hôte pour qu'elle se mette à jour, sans fermer la fenêtre :
-        // l'utilisateur peut consulter l'historique complet de ce qu'il a payé puis fermer lui-même.
+        // On prévient la page hôte pour qu'elle se mette à jour, puis on ferme la fenêtre
+        // pour éviter un second envoi accidentel (l'historique reste conservé dans localStorage).
         try {
           if (window.opener) window.opener.postMessage({ type: 'true:merged', repo, numero: result.pullRequest.numero }, '*');
         } catch (error) { /* fenêtre ouverte sans parent */ }
+        setTimeout(() => { try { window.close(); } catch (error) { /* ignore */ } }, 1200);
       }
     } else {
       setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
@@ -889,7 +894,7 @@
 
     const note = document.createElement('p');
     note.className = 'preview-note';
-    note.textContent = 'Rien n’a encore été envoyé sur le site. Confirmez pour publier ou annulez pour modifier.';
+    note.textContent = 'Rien n’a encore été envoyé sur le site. Confirmez pour publier, modifiez l’aperçu ou annulez.';
 
     const actions = document.createElement('div');
     actions.className = 'preview-actions';
@@ -899,6 +904,12 @@
     confirmer.className = 'work-button';
     confirmer.textContent = 'Confirmer l’ajout';
     confirmer.addEventListener('click', confirmerApercu);
+
+    const modifier = document.createElement('button');
+    modifier.id = 'modify-preview';
+    modifier.type = 'button';
+    modifier.className = 'modify-button';
+    modifier.textContent = 'Modifier';
 
     const annuler = document.createElement('button');
     annuler.id = 'cancel-preview';
@@ -911,10 +922,92 @@
       promptElement.focus?.();
     });
 
-    actions.append(confirmer, annuler);
-    previewZone.replaceChildren(entete, visuel, note, actions);
+    const editBox = document.createElement('div');
+    editBox.id = 'preview-edit-box';
+    editBox.className = 'preview-edit';
+    editBox.hidden = true;
+    const editInput = document.createElement('textarea');
+    editInput.id = 'modify-prompt';
+    editInput.className = 'preview-edit-input';
+    editInput.placeholder = 'Décrivez la modification à apporter à cet aperçu…';
+    const editApply = document.createElement('button');
+    editApply.id = 'apply-modify';
+    editApply.type = 'button';
+    editApply.className = 'work-button';
+    editApply.textContent = 'Appliquer la modification';
+    editApply.addEventListener('click', () => modifierApercu(editInput.value));
+    editBox.append(editInput, editApply);
+
+    modifier.addEventListener('click', () => {
+      editBox.hidden = !editBox.hidden;
+      if (!editBox.hidden) editInput.focus?.();
+    });
+
+    actions.append(confirmer, modifier, annuler);
+    previewZone.replaceChildren(entete, visuel, note, actions, editBox);
     previewZone.hidden = false;
     previewZone.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  async function modifierApercu(texteModif) {
+    if (!apercuEnAttente?.contribution) return;
+    if (!openRouterKey) return setStatus('Ajoutez d’abord votre clé OpenRouter.', 'error');
+    const modif = String(texteModif || '').trim();
+    if (!modif) return setStatus('Décrivez d’abord la modification souhaitée.', 'error');
+
+    const confirmerBtn = document.getElementById('confirm-work');
+    const modifierBtn = document.getElementById('modify-preview');
+    const annulerBtn = document.getElementById('cancel-preview');
+    const applyBtn = document.getElementById('apply-modify');
+    workButton.disabled = true;
+    if (confirmerBtn) confirmerBtn.disabled = true;
+    if (modifierBtn) modifierBtn.disabled = true;
+    if (annulerBtn) annulerBtn.disabled = true;
+    if (applyBtn) applyBtn.disabled = true;
+    setStatus('Modification et audit TRUE…');
+    try {
+      const response = await fetch('/api/work', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
+        body: JSON.stringify({
+          projectId,
+          protocol: 'TRUE/0.1',
+          intention: modif,
+          previousContribution: apercuEnAttente.contribution,
+          context: contexte,
+          preview: true,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      const estOkModif = response.ok && result.preview && result.decision === 'approved' && result.contribution;
+      ajouteHistorique({
+        date: new Date().toISOString(),
+        mode: 'Modification',
+        intention: modif,
+        kind: estOkModif ? 'ok' : 'error',
+        label: estOkModif ? 'Aperçu modifié' : result.decision === 'rejected' ? 'Refusé' : 'Erreur',
+        message: result.message || result.error || `Réponse ${response.status}`,
+        trace: result.trace || null,
+      });
+      if (estOkModif) {
+        afficheApercu(result);
+        setStatus(result.message || 'Aperçu mis à jour : vérifiez le rendu puis confirmez ou modifiez encore.', 'ok');
+      } else {
+        setStatus(result.message || result.error || 'Modification refusée par TRUE.', 'error');
+      }
+    } catch (error) {
+      setStatus(`Impossible de contacter TRUE : ${error.message}`, 'error');
+    } finally {
+      workButton.disabled = false;
+      const c = document.getElementById('confirm-work');
+      const m = document.getElementById('modify-preview');
+      const a = document.getElementById('cancel-preview');
+      const ap = document.getElementById('apply-modify');
+      if (c) c.disabled = false;
+      if (m) m.disabled = false;
+      if (a) a.disabled = false;
+      if (ap) ap.disabled = false;
+    }
   }
 
   async function confirmerApercu() {
@@ -956,7 +1049,7 @@
     } catch (error) {
       setStatus(error.message, 'error');
     } finally {
-      workButton.disabled = false;
+      if (!publiee) workButton.disabled = false;
       if (confirmerBtn) confirmerBtn.disabled = false;
       if (annulerBtn) annulerBtn.disabled = false;
       afficheEtatCase();
@@ -1023,7 +1116,7 @@
     } catch (error) {
       setStatus(error.message, 'error');
     } finally {
-      workButton.disabled = false;
+      if (!publiee) workButton.disabled = false;
       afficheEtatCase();
     }
   }
