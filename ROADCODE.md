@@ -4,11 +4,22 @@ Ce document est la version courte et lisible par les agents du code de la route 
 
 ## Directives du projet (`true.md`)
 
-Chaque projet utilisant TRUE définit sa nature, ses **priorités primordiales**, ses
-**priorités secondaires** et ses motifs de refus dans un fichier `true.md` à la racine du
-dépôt. TRUE lit exclusivement ce fichier avant d'auditer le prompt, de générer et de
-valider une contribution. Une contribution qui détourne la nature du projet ou contredit
-une priorité primordiale est refusée. En l'absence de `true.md`, TRUE refuse en fail closed.
+Chaque projet utilisant TRUE place un fichier `true.md` à la racine du dépôt définissant :
+
+- sa **nature** (immuable) ;
+- son **public et sa modération (obligatoires)** : classification **PEGI** (`3`, `7`, `12`, `16` ou `18`) et **drapeaux de contenu** (`oui`/`non` pour grossièretés, violence, peur/horreur, sexualisation, pornographie, drogues/alcool, jeux d'argent, discrimination/haine) ;
+- ses **priorités primordiales** (objectifs obligatoires, distincts des interdictions) ;
+- ses **priorités secondaires** (préférences à favoriser) ;
+- ses **interdictions** (section dédiée : aucun lien externe, rien de payant, aucun contenu hors PEGI/drapeaux, etc.).
+
+TRUE lit exclusivement ce fichier avant d'auditer le prompt, de générer et de valider une
+contribution. Une contribution qui détourne la nature du projet, dépasse le PEGI ou un
+drapeau interdit, contredit une priorité primordiale ou viole une interdiction est refusée.
+Si `true.md` est absent ou ne spécifie pas le PEGI et tous les drapeaux obligatoires, TRUE
+refuse en fail closed.
+
+La visibilité permanente du bouton Contribuer est une règle universelle de TRUE (ci-dessous) :
+elle s'applique automatiquement à tous les projets sans avoir à figurer dans `true.md`.
 
 ## Cartes sur table
 

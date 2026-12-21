@@ -144,6 +144,15 @@ export default async function handler(req, res) {
         message: 'Ce projet n’a pas de fichier true.md à sa racine : TRUE refuse la contribution faute de directives projet.',
       });
     }
+    if (error.code === 'invalid-true-md') {
+      return send(res, 422, {
+        error: 'invalid-true-md',
+        decision: 'rejected',
+        failClosed: true,
+        missing: error.manquants || [],
+        message: error.message,
+      });
+    }
     return send(res, 502, {
       error: 'directives-unavailable',
       decision: 'rejected',

@@ -4,7 +4,7 @@
 // est le catalogue fermé, et c'est le validateur qui la fait respecter.
 
 import { sansEspacesDeNoms, urlExterne } from './sandbox.js';
-import { formateDirectives } from './directives.js';
+import { formateDirectives, REGLE_UNIVERSELLE_BOUTON } from './directives.js';
 
 const CHAT = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -41,8 +41,8 @@ export function consigne(schema = CATALOGUE, directives = null) {
     'Aucune autre clé, aucun commentaire, aucune explication.',
   ].join('\n');
   const blocDirectives = formateDirectives(directives);
-  if (!blocDirectives) return base;
-  return `${base}\n\n${blocDirectives}\n\nRespecte impérativement la nature du projet et les priorités primordiales de true.md, et tiens compte des priorités secondaires.`;
+  if (!blocDirectives) return `${base}\n\n${REGLE_UNIVERSELLE_BOUTON}`;
+  return `${base}\n\n${blocDirectives}\n\nRespecte impérativement la nature du projet, la classification PEGI, les drapeaux de contenu, les priorités primordiales et les interdictions de true.md, et tiens compte des priorités secondaires.`;
 }
 
 function extraitJson(texte) {
@@ -169,8 +169,8 @@ export function consigneFragment(directives = null) {
     'Aucune autre clé, aucun texte autour du JSON.',
   ].join('\n');
   const blocDirectives = formateDirectives(directives);
-  if (!blocDirectives) return base;
-  return `${base}\n\n${blocDirectives}\n\nRespecte impérativement la nature du projet et les priorités primordiales de true.md, et tiens compte des priorités secondaires.`;
+  if (!blocDirectives) return `${base}\n\n${REGLE_UNIVERSELLE_BOUTON}`;
+  return `${base}\n\n${blocDirectives}\n\nRespecte impérativement la nature du projet, la classification PEGI, les drapeaux de contenu, les priorités primordiales et les interdictions de true.md, et tiens compte des priorités secondaires.`;
 }
 
 export function formateExistants(existants, budget = 6500) {
