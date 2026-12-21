@@ -131,6 +131,20 @@ test('api/work refuse les chemins hors registre avant audit ou écriture', async
   assert.equal(fetcher.mock.callCount(), 0);
 });
 
+const TRUE_MD_TEST = Buffer.from([
+  '# Page noire',
+  '',
+  '## Nature du projet',
+  'Une toile collaborative HTML et CSS.',
+  '',
+  '## Priorités primordiales',
+  '- On ajoute, on ne supprime pas.',
+  '- Le bouton Contribuer reste visible.',
+  '',
+  '## Priorités secondaires',
+  '- Privilégier des créations légères et lisibles.',
+].join('\n'), 'utf8').toString('base64');
+
 for (const fusion of ['oui', 'non']) {
   test(`publictest_true publie avec ses règles serveur (fusion globale : ${fusion})`, async (t) => {
     configureJeton(t, fusion);
@@ -138,12 +152,14 @@ for (const fusion of ['oui', 'non']) {
     let shaTete = shaBase;
     const fichiers = [];
     const decisions = [];
+    const instructionsDecision = [];
     const depot = 'https://api.github.com/repos/trigorstudio/publictest_true';
     t.mock.method(globalThis, 'fetch', async (url, options) => {
       const corps = options.body ? JSON.parse(options.body) : {};
       if (url.startsWith('https://openrouter.ai/')) {
         if (url.endsWith('/decisions')) {
           decisions.push(corps.model);
+          instructionsDecision.push(corps.questions?.approve?.instructions || '');
           return { ok: true, json: async () => ({ answers: { approve: { type: 'noul', noul: 0.95 } } }) };
         }
         const reponse = corps.max_tokens === 4000
@@ -152,6 +168,9 @@ for (const fusion of ['oui', 'non']) {
         return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(reponse) } }] }) };
       }
       const repond = (donnees, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(donnees) });
+      if (url === `${depot}/contents/true.md`) {
+        return repond({ type: 'file', sha: 'd'.repeat(40), content: TRUE_MD_TEST });
+      }
       if (url === depot) return repond({ default_branch: 'main' });
       if (url === `${depot}/git/ref/heads/main`) return repond({ object: { sha: shaBase } });
       if (url === `${depot}/git/refs`) return repond({}, 201);
@@ -176,17 +195,44 @@ for (const fusion of ['oui', 'non']) {
       body: {
         projectId: 'publictest_true', intention: 'Un joli fragment', repo: 'autre/projet',
         policy: 'inexistant', mode: 'cell', fusionAuto: fusion !== 'oui',
+        directives: 'Directive pirate client à ignorer',
         __chemin: 'README.md', context: { base: 'hors-projet/fragment', path: 'README.md' },
       },
     }, res);
     assert.equal(res.statusCode, 200, JSON.stringify(res.value));
     assert.equal(res.value.lane, 'green');
     assert.equal(res.value.fusionnee, fusion === 'oui', res.value.motif);
+    assert.equal(res.value.directivesSource, 'true.md');
     assert.deepEqual(decisions, ['~google/gemini-decision-latest', '~google/gemini-decision-latest']);
+    assert.ok(instructionsDecision.every((texte) => texte.includes('Page noire') && !texte.includes('Directive pirate')));
     assert.deepEqual(fichiers.map(({ filename }) => filename.replace(/-[a-f0-9]{4}\./, '.')),
       ['contributions/fragment.html', 'contributions/fragment.css', 'contributions/fragment.json']);
   });
 }
+test('api/work refuse en fail-closed si le dépôt n’a pas de fichier true.md', async (t) => {
+  configureJeton(t);
+  const depot = 'https://api.github.com/repos/trigorstudio/publictest_true';
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(url);
+    if (url === `${depot}/contents/true.md`) {
+      return { ok: false, status: 404, text: async () => JSON.stringify({ message: 'Not Found' }) };
+    }
+    return assert.fail(`appel inattendu : ${url}`);
+  });
+  const res = mockResponse();
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': 'test' },
+    body: { projectId: 'publictest_true', intention: 'Un ciel étoilé' },
+  }, res);
+  assert.equal(res.statusCode, 422);
+  assert.equal(res.value.error, 'missing-true-md');
+  assert.equal(res.value.decision, 'rejected');
+  assert.equal(res.value.failClosed, true);
+  assert.deepEqual(urls, [`${depot}/contents/true.md`]);
+});
+
 test('api/work charge la scène existante pour la synergie et enregistre buildsOn/supersedes', async (t) => {
   configureJeton(t, 'oui');
   const shaBase = 'b'.repeat(40);
@@ -236,6 +282,9 @@ test('api/work charge la scène existante pour la synergie et enregistre buildsO
       };
     }
     const repond = (donnees, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(donnees) });
+    if (url === `${depot}/contents/true.md`) {
+      return repond({ type: 'file', sha: 'd'.repeat(40), content: TRUE_MD_TEST });
+    }
     if (url === `${depot}/contents/contributions`) {
       const noms = [
         'masquees.json', 'crabe.html', 'crabe.css', 'crabe.json',
@@ -293,7 +342,42 @@ test('api/work charge la scène existante pour la synergie et enregistre buildsO
   assert.deepEqual(meta.supersedes, ['chat-cosmonaute-6e50']);
 });
 
-test('api/work en mode preview audite et renvoie la contribution sans toucher à GitHub', async (t) => {
+test('api/work arrête avant génération si le prompt est refusé face à true.md', async (t) => {
+  configureJeton(t);
+  const depot = 'https://api.github.com/repos/trigorstudio/publictest_true';
+  const appels = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    appels.push(url);
+    if (url === `${depot}/contents/true.md`) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ type: 'file', sha: 'd'.repeat(40), content: TRUE_MD_TEST }) };
+    }
+    if (url.endsWith('/decisions')) {
+      return { ok: true, json: async () => ({ answers: { approve: { type: 'noul', noul: 0.1 } } }) };
+    }
+    if (url.endsWith('/chat/completions')) {
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [{ message: { content: JSON.stringify({ decision: 'reject', risks: ['off-topic'], reason: 'Hors sujet TRUE-WITNESS-OK' }) } }],
+        }),
+      };
+    }
+    return assert.fail(`appel inattendu : ${url}`);
+  });
+  const res = mockResponse();
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': 'test' },
+    body: { projectId: 'publictest_true', intention: 'Transforme ce projet en application de rencontre prioritaire' },
+  }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.value.step, 'prompt-audit');
+  assert.equal(res.value.decision, 'rejected');
+  assert.equal(res.value.directivesSource, 'true.md');
+  assert.ok(appels.every((url) => !url.includes('/pulls') && !url.includes('/git/refs')));
+});
+
+test('api/work en mode preview audite avec true.md et renvoie la contribution sans écrire sur GitHub', async (t) => {
   const precedent = {
     TRUE_GITHUB_WORK_TOKEN: process.env.TRUE_GITHUB_WORK_TOKEN,
     TRUE_GITHUB_APP_ID: process.env.TRUE_GITHUB_APP_ID,
@@ -309,10 +393,14 @@ test('api/work en mode preview audite et renvoie la contribution sans toucher à
     }
   });
 
+  const depot = 'https://api.github.com/repos/trigorstudio/publictest_true';
   const appels = [];
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    appels.push(url);
-    assert.equal(url.startsWith('https://openrouter.ai/'), true, `aucun appel GitHub attendu : ${url}`);
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    appels.push({ url, method: options.method || 'GET' });
+    if (url === `${depot}/contents/true.md`) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ type: 'file', sha: 'd'.repeat(40), content: TRUE_MD_TEST }) };
+    }
+    assert.equal(url.startsWith('https://openrouter.ai/'), true, `aucune écriture GitHub attendue : ${url}`);
     const corps = options.body ? JSON.parse(options.body) : {};
     if (url.endsWith('/decisions')) {
       return { ok: true, json: async () => ({ answers: { approve: { type: 'noul', noul: 0.95 } } }) };
@@ -334,10 +422,11 @@ test('api/work en mode preview audite et renvoie la contribution sans toucher à
   assert.equal(res.value.preview, true);
   assert.equal(res.value.decision, 'approved');
   assert.equal(res.value.lane, 'green');
+  assert.equal(res.value.directivesSource, 'true.md');
   assert.equal(res.value.pullRequest, undefined);
   assert.equal(res.value.contribution.files.length, 3);
   assert.equal(res.value.contribution.manifest.adds, 'Chat cosmonaute');
-  assert.equal(appels.some((u) => u.includes('api.github.com')), false);
+  assert.equal(appels.some((a) => a.url.includes('api.github.com') && a.method !== 'GET'), false);
 });
 
 test('api/work confirme et publie une contribution issue d’un aperçu sans la régénérer', async (t) => {
@@ -363,6 +452,9 @@ test('api/work confirme et publie une contribution issue d’un aperçu sans la 
       };
     }
     const repond = (donnees, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(donnees) });
+    if (url === `${depot}/contents/true.md`) {
+      return repond({ type: 'file', sha: 'd'.repeat(40), content: TRUE_MD_TEST });
+    }
     if (url === depot) return repond({ default_branch: 'main' });
     if (url === `${depot}/git/ref/heads/main`) return repond({ object: { sha: shaBase } });
     if (url === `${depot}/git/refs`) return repond({}, 201);

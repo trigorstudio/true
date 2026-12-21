@@ -48,6 +48,19 @@ Work reçoit cet identifiant sous `projectId` et applique le dépôt, la politiq
 les chemins et le mode de publication du registre. L’ancien bouton de
 `trigorstudio/publictest_true` reste compatible ; son attribut `policy` n’est plus utilisé.
 
+### Directives projet : le fichier `true.md`
+
+Tout projet qui intègre TRUE doit placer un fichier `true.md` à la racine de son dépôt
+(voir `examples/true.md`). Avant toute génération ou écriture, TRUE lit **uniquement** ce
+fichier depuis le dépôt cible — jamais depuis le client ni ailleurs — pour connaître :
+
+- la **nature du projet** (immuable : une contribution ne peut pas détourner le projet) ;
+- les **priorités primordiales** (obligatoires : tout conflit entraîne un refus) ;
+- les **priorités secondaires** (préférences à respecter et favoriser) ;
+- les **motifs de refus**.
+
+Si `true.md` est absent ou illisible, TRUE échoue fermé (`missing-true-md`) et n'écrit rien.
+
 Le bouton ouvre une vraie fenêtre hébergée par TRUE. Ce choix est important : le site qui
 intègre le bouton ne peut pas lire la clé OpenRouter saisie dans cette fenêtre. À terme, `Work`
 devra demander une autorisation GitHub explicite puis créer une branche et une pull request

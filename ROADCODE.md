@@ -2,6 +2,14 @@
 
 Ce document est la version courte et lisible par les agents du code de la route TRUE.
 
+## Directives du projet (`true.md`)
+
+Chaque projet utilisant TRUE définit sa nature, ses **priorités primordiales**, ses
+**priorités secondaires** et ses motifs de refus dans un fichier `true.md` à la racine du
+dépôt. TRUE lit exclusivement ce fichier avant d'auditer le prompt, de générer et de
+valider une contribution. Une contribution qui détourne la nature du projet ou contredit
+une priorité primordiale est refusée. En l'absence de `true.md`, TRUE refuse en fail closed.
+
 ## Cartes sur table
 
 Une contribution doit déclarer :
