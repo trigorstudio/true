@@ -325,7 +325,35 @@
       + `<style>${cssPropre}</style></head><body>${html || ''}</body></html>`;
   }
 
+  function expliqueRefus(result) {
+    const liste = (valeur) => Array.isArray(valeur) ? valeur : [];
+    const blocages = liste(result.blockers);
+    const echecTechnique = liste(result.errors).length > 0
+      || blocages.includes('review-unavailable') || blocages.includes('no-review');
+    const entete = echecTechnique
+      ? 'Le service d’audit n’a pas fourni de réponse exploitable. Rien n’a été écrit.'
+      : result.message || 'L’audit n’a pas validé cette demande. Rien n’a été écrit.';
+    const explications = new Map([
+      ['witness-failed', 'La réponse du service d’audit n’a pas pu être vérifiée.'],
+      ['text-moderation:doubt', 'La conformité du texte aux règles n’a pas pu être établie.'],
+      ['text-moderation:rejected', 'L’audit n’a pas validé le texte.'],
+      ['chunk-review:doubt', 'La conformité d’une partie de la contribution n’a pas pu être établie.'],
+      ['chunk-review:rejected', 'L’audit n’a pas validé une partie de la contribution.'],
+    ]);
+    const texte = (valeur) => typeof valeur === 'string' ? valeur.replace(/\s+/g, ' ').trim() : '';
+    const avis = liste(result.reviews).map((review) => texte(review?.reason)
+      .replace(/\bp\(approve\)=\d+(?:\.\d+)?\.\s*/g, '')
+      .replace(/\bTRUE-WITNESS-OK\b/g, '').trim());
+    const problemes = liste(result.issues).map((issue) => texte(issue?.message));
+    const details = [...new Set([...blocages.map((code) => explications.get(code)), ...avis, ...problemes].filter(Boolean))];
+    return [entete, ...details.map((detail) => `• ${detail}`)].join('\n');
+  }
+
   function traiterPublication(response, result) {
+    if (result.decision && result.decision !== 'approved') {
+      setStatus(expliqueRefus(result), 'error');
+      return;
+    }
     if (result.pullRequest) {
       const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
       setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
@@ -463,7 +491,7 @@
         body: JSON.stringify({ projectId, protocol: 'TRUE/0.1', intention, context: contexte, preview: apercuAvant })
       });
       const result = await response.json().catch(() => ({}));
-      if (response.ok && result.preview && result.contribution) {
+      if (response.ok && result.decision === 'approved' && result.preview && result.contribution) {
         afficheApercu(result);
         setStatus(result.message || 'Aperçu prêt : confirmez pour publier ou annulez.', 'ok');
       } else {
