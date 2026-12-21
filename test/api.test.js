@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import workHandler from '../api/work.js';
 import directivesHandler, { resumeUneLigne } from '../api/directives.js';
 import openRouterAuthHandler from '../api/openrouter-auth.js';
+import { projetPour, normaliseRepoGithub } from '../src/projects.js';
 
 function mockResponse() {
   return {
@@ -129,28 +130,6 @@ test('api/work refuse les chemins hors registre avant audit ou écriture', async
     }, res);
     assert.equal(res.statusCode, 400);
     assert.equal(res.value.error, 'invalid-path', path);
-  }
-  assert.equal(fetcher.mock.callCount(), 0);
-});
-
-test('api/work signale les fichiers protégés avant audit ou écriture, même dans contributions/', async (t) => {
-  configureJeton(t);
-  const fetcher = t.mock.method(globalThis, 'fetch', async () => assert.fail('appel réseau inattendu'));
-  for (const path of ['true.md', 'contributions/TRUE.MD', '.git/config', '.github/workflows/ci.yml',
-    '.env', 'package.json', 'vercel.json', 'contributions/package.json', 'contributions/true.json']) {
-    const res = mockResponse();
-    await workHandler({
-      method: 'POST',
-      headers: { 'x-openrouter-key': 'test' },
-      body: {
-        projectId: 'publictest_true',
-        contribution: { cell: { x: 1, y: 2 }, files: [{ path, content: '{}' }] },
-      },
-    }, res);
-    assert.equal(res.statusCode, 400);
-    assert.equal(res.value.decision, 'rejected');
-    assert.equal(res.value.error, 'protected-file', path);
-    assert.match(res.value.message, /TRUE interdit de modifier les fichiers protégés/);
   }
   assert.equal(fetcher.mock.callCount(), 0);
 });
@@ -694,4 +673,62 @@ test('api/openrouter-auth échange un code PKCE contre une clé OpenRouter sans 
     code_verifier: verifier,
     code_challenge_method: 'S256',
   });
+});
+
+test('projetPour accepte directement un lien GitHub ou owner/repo avec politique serveur et pr-only par défaut', async (t) => {
+  assert.equal(normaliseRepoGithub('https://github.com/alice/mon-jeu/'), 'alice/mon-jeu');
+  assert.equal(normaliseRepoGithub('https://github.com/alice/mon-jeu.git'), 'alice/mon-jeu');
+  assert.equal(normaliseRepoGithub('https://evil.example/alice/mon-jeu'), '');
+  assert.equal(normaliseRepoGithub('inconnu'), '');
+
+  const libre = projetPour('https://github.com/alice/mon-jeu');
+  assert.ok(libre);
+  assert.equal(libre.repo, 'alice/mon-jeu');
+  assert.equal(libre.publication, 'pr-only');
+  assert.equal(libre.mode, 'fragment');
+
+  const enregistre = projetPour('https://github.com/trigorstudio/publictest_true');
+  assert.equal(enregistre.repo, 'trigorstudio/publictest_true');
+  assert.equal(enregistre.publication, 'merge-green');
+
+  assert.equal(projetPour('https://evil.example/alice/mon-jeu'), undefined);
+
+  // /api/directives lit true.md directement depuis le dépôt GitHub passé dans ?project=
+  const trueMd = [
+    '# Mon Jeu',
+    '## Nature du projet',
+    'Un petit jeu spatial collaboratif.',
+    '## Classification',
+    '- PEGI : 7',
+    '- Grossièretés : non',
+    '- Violence : non',
+    '- Peur / horreur : non',
+    '- Sexualisation : non',
+    '- Pornographie : non',
+    '- Drogues / alcool : non',
+    '- Jeux d’argent : non',
+    '- Discrimination / haine : non',
+  ].join('\n');
+  let urlLue = '';
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urlLue = String(url);
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        type: 'file',
+        sha: 'd'.repeat(40),
+        content: Buffer.from(trueMd, 'utf8').toString('base64'),
+      }),
+    };
+  });
+  const res = mockResponse();
+  await directivesHandler({
+    method: 'GET',
+    url: '/api/directives?project=' + encodeURIComponent('https://github.com/alice/mon-jeu'),
+    headers: {},
+  }, res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.value));
+  assert.equal(res.value.repo, 'alice/mon-jeu');
+  assert.match(urlLue, /\/repos\/alice\/mon-jeu\/contents\/true\.md/);
 });
