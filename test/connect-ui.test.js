@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 const connectEmbed = readFileSync(new URL('../public/connect.js', import.meta.url), 'utf8');
 const connectPage = readFileSync(new URL('../public/connect.html', import.meta.url), 'utf8');
@@ -62,6 +63,76 @@ test('la fenêtre Work est générique : aucun champ de projet, seulement la cl�
   assert.match(connectPage, /Ce que vous voulez construire/);
   assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', intention, context: contexte,/);
   assert.match(connectEmbed, /getAttribute\('context'\)/, 'le site hôte passe ses données en paramètre');
+});
+
+function renderContext(context) {
+  function element(tag) {
+    return {
+      tag,
+      children: [],
+      get childElementCount() { return this.children.filter((child) => child.tag).length; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener() {},
+    };
+  }
+  const ids = new Map(['repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state']
+    .map((id) => [id, element('div')]));
+  const zone = ids.get('ctx-zone');
+  Object.defineProperty(zone, 'innerHTML', {
+    set() { assert.fail('Le contexte ne doit pas être interprété comme du HTML'); },
+  });
+  const search = new URLSearchParams({ ctx: JSON.stringify(context) }).toString();
+  runInNewContext(connectPageScript, {
+    URLSearchParams,
+    window: {
+      location: { search },
+      sessionStorage: { getItem: () => null },
+      localStorage: { getItem: () => 'sk-or-test-placeholder' },
+    },
+    document: {
+      getElementById: (id) => ids.get(id),
+      createElement: element,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+  return zone;
+}
+
+test('les noms et valeurs du contexte hôte restent du texte avec une clé mémorisée', () => {
+  const label = '<em>champ</em>';
+  const value = '<script>texte</script>';
+  const zone = renderContext({
+    cell: { name: value, [label]: '<img>', empty: '' },
+    [label]: value,
+    description: { note: value },
+    constructor: 'texte',
+    path: '/masqué',
+    absent: null,
+  });
+  assert.equal(zone.hidden, false);
+  const [title, chips] = zone.children;
+  assert.equal(title.className, 'ctx-title');
+  assert.equal(chips.className, 'ctx-chips');
+  const rows = chips.children.map(({ tag, children: [heading, text] }) => {
+    assert.equal(tag, 'span');
+    assert.equal(heading.tag, 'b');
+    assert.equal(text.tag, undefined);
+    return [heading.textContent, text.textContent];
+  });
+  assert.deepEqual(rows, [
+    ['nom', ` ${value}`],
+    [label, ' <img>'],
+    [label, ` ${value}`],
+    ['description', ` ${JSON.stringify({ note: value })}`],
+    ['constructor', ' texte'],
+  ]);
+});
+
+test('le contexte reste masqué si aucun champ ne doit être affiché', () => {
+  const zone = renderContext({ cell: { name: '' }, path: '/masqué', absent: null });
+  assert.equal(zone.hidden, true);
+  assert.deepEqual(zone.children, []);
 });
 
 test('le manifeste de GitHub App demande les droits d’écriture nécessaires aux PR', () => {

@@ -146,24 +146,34 @@
 
   function afficheContexte() {
     const zone = document.getElementById('ctx-zone');
-    const lignes = [];
+    const chips = document.createElement('div');
+    chips.className = 'ctx-chips';
+
+    function ajouteLigne(cle, valeur) {
+      const chip = document.createElement('span');
+      const libelle = document.createElement('b');
+      libelle.textContent = Object.hasOwn(LIBELLES_CONTEXTE, cle) ? LIBELLES_CONTEXTE[cle] : cle;
+      chip.append(libelle, document.createTextNode(` ${valeur}`));
+      chips.append(chip);
+    }
+
     const cell = contexte.cell || {};
     for (const cle of Object.keys(cell)) {
       if (cell[cle] === null || cell[cle] === undefined || cell[cle] === '') continue;
-      lignes.push(`<span><b>${LIBELLES_CONTEXTE[cle] || cle}</b> ${String(cell[cle])}</span>`);
+      ajouteLigne(cle, String(cell[cle]));
     }
     for (const cle of Object.keys(contexte)) {
       if (cle === 'cell' || cle === 'path' || contexte[cle] === null || contexte[cle] === undefined) continue;
       const valeur = typeof contexte[cle] === 'object' ? JSON.stringify(contexte[cle]) : String(contexte[cle]);
-      lignes.push(`<span><b>${LIBELLES_CONTEXTE[cle] || cle}</b> ${valeur.slice(0, 120)}</span>`);
+      ajouteLigne(cle, valeur.slice(0, 120));
     }
-    if (!lignes.length) {
-      zone.hidden = true;
-      return;
-    }
-    zone.hidden = false;
-    zone.innerHTML = `<p class="ctx-title">Contexte fourni par le projet — non modifiable</p>`
-      + `<div class="ctx-chips">${lignes.join('')}</div>`;
+    zone.hidden = chips.childElementCount === 0;
+    if (zone.hidden) return;
+
+    const titre = document.createElement('p');
+    titre.className = 'ctx-title';
+    titre.textContent = 'Contexte fourni par le projet — non modifiable';
+    zone.replaceChildren(titre, chips);
   }
 
   // Si le projet transmet des coordonnées, on montre l'état de la case en lecture seule.
