@@ -36,6 +36,13 @@ test('détecte la capacité réseau dans la structure', () => {
   assert.equal(analysis.issues[0].code, 'capability:network');
 });
 
+test('le langage déclaré par le client ne remplace pas le langage du chemin', () => {
+  const js = analyzeFile({ path: 'x.JS', language: 'json', content: 'fetch("https://x")\n' });
+  assert.equal(js.language, 'javascript');
+  assert.ok(js.capabilities.includes('network'));
+  assert.equal(analyzeFile({ path: 'extension-inconnue', language: 'json' }).language, 'text');
+});
+
 test('un import réseau est détecté malgré la séparation des chaînes', () => {
   const analysis = analyzeFile({ path: 'x.js', content: 'import fetch from "node-fetch";\n' });
   assert.ok(analysis.capabilities.includes('network'));

@@ -3,6 +3,7 @@
 // défaut : tout passe par une PR, même quand la fusion est automatique.
 
 const API = 'https://api.github.com';
+const SHA = /^[a-f0-9]{40}$/;
 
 function entetes(token) {
   return {
@@ -48,38 +49,42 @@ export function messageDeCommit(contribution, verdict) {
 
 // Ouvre la pull request et la fusionne si le verdict est favorable et la voie verte.
 export async function ouvreEtFusionne({
-  repo, contribution, verdict, token, fetchImpl = fetch, fusionAuto = true, chemin = null,
+  repo, contribution, verdict, token, cheminPermis, fetchImpl = fetch, fusionAuto,
 }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '')) throw new Error('Dépôt cible invalide');
   if (!token) throw new Error('Jeton GitHub absent');
 
-  const [proprietaire, nom] = repo.split('/');
-  // Le projet décide où va le fichier ; sinon on retombe sur la convention des cases.
-  const destination = chemin || cheminContribution(contribution.cell);
+  const fichiers = contribution.files;
+  if (typeof cheminPermis !== 'function' || !Array.isArray(fichiers) || !fichiers.length
+    || fichiers.some((fichier) => !cheminPermis(fichier.path))) {
+    throw new Error('Fichiers non autorisés pour ce projet');
+  }
+  const chemins = new Set(fichiers.map((fichier) => fichier.path));
+  const depot = `/repos/${repo}`;
 
   // 1) branche de base et son sommet
-  const infos = await appel(token, `/repos/${proprietaire}/${nom}`, {}, fetchImpl);
+  const infos = await appel(token, depot, {}, fetchImpl);
   const base = infos.default_branch || 'main';
-  const reference = await appel(token, `/repos/${proprietaire}/${nom}/git/ref/heads/${base}`, {}, fetchImpl);
-  const shaBase = reference.object.sha;
+  const reference = await appel(token, `${depot}/git/ref/heads/${base}`, {}, fetchImpl);
+  const shaBase = reference.object?.sha;
+  if (!SHA.test(shaBase)) throw new Error('SHA de la branche de base invalide');
 
   // 2) branche de travail, nommée d'après la case et le verdict
   const branche = `true/case-${contribution.cell.x}-${contribution.cell.y}-${Date.now().toString(36)}`;
-  await appel(token, `/repos/${proprietaire}/${nom}/git/refs`, {
+  await appel(token, `${depot}/git/refs`, {
     method: 'POST',
     body: JSON.stringify({ ref: `refs/heads/${branche}`, sha: shaBase }),
   }, fetchImpl);
 
   // 3) fichier de contribution (on ajoute ; si la case existe déjà, GitHub refusera sans sha)
   // plusieurs fichiers possibles (par exemple .html + .css + .json)
-  const fichiers = Array.isArray(contribution.files) && contribution.files.length
-    ? contribution.files
-    : [{ path: destination, content: `${JSON.stringify(contribution, null, 2)}\n` }];
   const commit = messageDeCommit(contribution, verdict);
+  let shaVerifie = shaBase;
   for (const fichier of fichiers) {
+    const chemin = `${depot}/contents/${encodeURI(fichier.path)}`;
     let shaExistant = null;
     try {
-      const existant = await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(fichier.path)}?ref=${base}`, {}, fetchImpl);
+      const existant = await appel(token, `${chemin}?ref=${shaBase}`, {}, fetchImpl);
       shaExistant = existant.sha || null;
     } catch (erreur) {
       if (erreur.status !== 404) throw erreur;   // 404 = fichier libre, c'est normal
@@ -88,14 +93,19 @@ export async function ouvreEtFusionne({
       throw new Error(`Le fichier ${fichier.path} existe déjà : on ajoute, on ne supprime pas.`);
     }
     const contenu = Buffer.from(fichier.content, 'utf8').toString('base64');
-    await appel(token, `/repos/${proprietaire}/${nom}/contents/${encodeURI(fichier.path)}`, {
+    const ecriture = await appel(token, chemin, {
       method: 'PUT',
       body: JSON.stringify({ message: `${commit.tete}\n\n${commit.corps}`, content: contenu, branch: branche }),
     }, fetchImpl);
+    const parents = ecriture.commit?.parents;
+    if (!SHA.test(ecriture.commit?.sha) || parents?.length !== 1 || parents[0].sha !== shaVerifie) {
+      throw new Error('Le sommet de la branche a changé pendant l’écriture');
+    }
+    shaVerifie = ecriture.commit.sha;
   }
 
   // 4) pull request
-  const demande = await appel(token, `/repos/${proprietaire}/${nom}/pulls`, {
+  const demande = await appel(token, `${depot}/pulls`, {
     method: 'POST',
     body: JSON.stringify({
       title: commit.tete,
@@ -106,30 +116,51 @@ export async function ouvreEtFusionne({
         '',
         commitmentTexte(verdict),
         '',
-        `Fichier : \`${destination}\``,
+        `Fichiers : ${[...chemins].map((chemin) => `\`${chemin}\``).join(', ')}`,
       ].join('\n'),
     }),
   }, fetchImpl);
 
   // 5) fusion automatique seulement si TRUE approuve en voie verte
   const peutFusionner = fusionAuto && verdict.decision === 'approved' && verdict.lane === 'green';
-  let fusion = null;
+  let fusionnee = false;
+  let motif = 'fusion automatique non autorisée : relecture humaine requise';
   if (peutFusionner) {
-    fusion = await appel(token, `/repos/${proprietaire}/${nom}/pulls/${demande.number}/merge`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        commit_title: `${commit.tete} (fusion TRUE)`,
-        merge_method: 'squash',
-      }),
-    }, fetchImpl).catch((erreur) => ({ erreur: erreur.message }));
+    try {
+      if (demande.head?.sha !== shaVerifie || demande.head.ref !== branche
+        || demande.base?.ref !== base || !SHA.test(demande.base.sha)) {
+        throw new Error('La pull request ne correspond pas aux branches vérifiées');
+      }
+      const diff = await appel(token, `${depot}/compare/${demande.base.sha}...${shaVerifie}`, {}, fetchImpl);
+      // GitHub plafonne cette liste à 300 fichiers, même en paginant les commits.
+      if (!Array.isArray(diff.files) || diff.files.length >= 300
+        || diff.files.length !== chemins.size
+        || new Set(diff.files.map((fichier) => fichier?.filename)).size !== chemins.size
+        || diff.files.some((fichier) => !chemins.has(fichier?.filename)
+          || !cheminPermis(fichier.filename) || fichier.status !== 'added')) {
+        throw new Error('Le diff GitHub ne correspond pas aux ajouts vérifiés');
+      }
+      const fusion = await appel(token, `${depot}/pulls/${demande.number}/merge`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          commit_title: `${commit.tete} (fusion TRUE)`,
+          merge_method: 'squash',
+          sha: shaVerifie,
+        }),
+      }, fetchImpl);
+      fusionnee = fusion.merged === true;
+      motif = fusionnee ? null : (fusion.message || 'GitHub n’a pas fusionné la pull request');
+    } catch (erreur) {
+      motif = erreur.message;
+    }
   }
 
   return {
     branche,
     fichier: fichiers.map((f) => f.path).join(', '),
     pullRequest: { numero: demande.number, url: demande.html_url },
-    fusionnee: Boolean(fusion && fusion.merged),
-    motif: peutFusionner ? null : 'verdict non favorable ou voie escalade : relecture humaine requise',
+    fusionnee,
+    motif,
   };
 }
 

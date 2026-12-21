@@ -10,7 +10,7 @@ const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf
 test('le snippet embarqué ouvre une fenêtre TRUE au lieu de saisir la clé sur le site hôte', () => {
   assert.match(connectEmbed, /window\.open/);
   assert.match(connectEmbed, /connect\.html\?\$\{params\}/);
-  assert.match(connectEmbed, /getAttribute\('policy'\)/);
+  assert.match(connectEmbed, /getAttribute\('project'\)/);
   assert.equal(connectEmbed.includes('password'), false);
   assert.equal(connectEmbed.includes('x-openrouter-key'), false);
 });
@@ -25,7 +25,7 @@ test('la fenêtre connect hébergée contient la saisie sécurisée et le bouton
 
 test('la home expose le snippet et la présentation du protocole', () => {
   assert.match(home, /Ajoutez ça à votre projet/);
-  assert.match(home, /true-connect repo="VOTRE_COMPTE\/VOTRE_REPO"/);
+  assert.match(home, /true-connect project="VOTRE_PROJET"/);
   assert.match(home, /Comment ça marche/);
   assert.match(home, /vérification simple/);
   assert.match(home, /vérification poussée/);
@@ -60,7 +60,8 @@ test('la fenêtre Work est générique : aucun champ de projet, seulement la cl�
   assert.equal(/<select/.test(connectPage), false, 'aucun menu déroulant');
   assert.match(connectPage, /id="ctx-zone"/, 'le contexte du projet est affiché s’il est fourni');
   assert.match(connectPage, /Ce que vous voulez construire/);
-  assert.match(connectPageScript, /JSON\.stringify\(\{ repo, protocol: 'TRUE\/0\.1', intention, context: contexte,/);
+  assert.match(connectPageScript, /JSON\.stringify\(\{ projectId, protocol: 'TRUE\/0\.1', intention, context: contexte \}\)/);
+  assert.match(connectPageScript, /params\.get\('repo'\)\?\.toLowerCase\(\) === repoHistorique \? 'publictest_true'/);
   assert.match(connectEmbed, /getAttribute\('context'\)/, 'le site hôte passe ses données en paramètre');
 });
 
