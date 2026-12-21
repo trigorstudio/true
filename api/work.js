@@ -5,6 +5,7 @@ import { genereCase, genereFragment } from '../src/generateur.js';
 import { lireContributionsActives } from '../src/scene.js';
 import { cheminAutorise, projetPour } from '../src/projects.js';
 import { chargeDirectives } from '../src/directives.js';
+import { cheminProtege, CODE_FICHIER_PROTEGE, MESSAGE_FICHIER_PROTEGE } from '../src/protection.js';
 
 function readBody(req) {
   if (req.body) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
@@ -25,6 +26,18 @@ function send(res, status, value) {
   if (typeof res.status === 'function') return res.status(status).json(value);
   res.writeHead(status, { 'content-type': 'application/json' });
   return res.end(JSON.stringify(value));
+}
+
+function refusFichiers(fichiers, cheminPermis) {
+  if (Array.isArray(fichiers) && fichiers.some((fichier) => cheminProtege(fichier?.path))) {
+    return { error: CODE_FICHIER_PROTEGE, decision: 'rejected', message: MESSAGE_FICHIER_PROTEGE };
+  }
+  if (!Array.isArray(fichiers) || !fichiers.length
+    || fichiers.some((fichier) => !cheminPermis(fichier?.path) || typeof fichier.content !== 'string')
+    || new Set(fichiers.map((fichier) => fichier.path)).size !== fichiers.length) {
+    return { error: 'invalid-path', message: 'Fichiers non autorisés pour ce projet.' };
+  }
+  return null;
 }
 
 function erreursAuditPubliques(erreurs) {
@@ -187,12 +200,8 @@ export default async function handler(req, res) {
         format: 'contributions/<x>,<y>.json — voir true.md du projet cible',
       });
     }
-    const fichiersSoumis = contribution.files;
-    if (!Array.isArray(fichiersSoumis) || !fichiersSoumis.length
-      || fichiersSoumis.some((fichier) => !cheminPermis(fichier?.path) || typeof fichier.content !== 'string')
-      || new Set(fichiersSoumis.map((fichier) => fichier.path)).size !== fichiersSoumis.length) {
-      return send(res, 400, { error: 'invalid-path', message: 'Fichiers non autorisés pour ce projet.' });
-    }
+    const refus = refusFichiers(contribution.files, cheminPermis);
+    if (refus) return send(res, 400, refus);
   }
 
   // Source unique des directives projet : le fichier `true.md` à la racine du dépôt cible.
@@ -403,12 +412,8 @@ export default async function handler(req, res) {
   }
 
   try {
-    const fichiers = contribution.files;
-    if (!Array.isArray(fichiers) || !fichiers.length
-      || fichiers.some((fichier) => !cheminPermis(fichier?.path) || typeof fichier.content !== 'string')
-      || new Set(fichiers.map((fichier) => fichier.path)).size !== fichiers.length) {
-      return send(res, 400, { error: 'invalid-path', message: 'Fichiers non autorisés pour ce projet.' });
-    }
+    const refus = refusFichiers(contribution.files, cheminPermis);
+    if (refus) return send(res, 400, refus);
     const verdict = await reviewContribution(contribution, {
       policy: politique,
       openRouterKey: cle,

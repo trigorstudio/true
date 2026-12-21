@@ -133,6 +133,28 @@ test('api/work refuse les chemins hors registre avant audit ou écriture', async
   assert.equal(fetcher.mock.callCount(), 0);
 });
 
+test('api/work signale les fichiers protégés avant audit ou écriture, même dans contributions/', async (t) => {
+  configureJeton(t);
+  const fetcher = t.mock.method(globalThis, 'fetch', async () => assert.fail('appel réseau inattendu'));
+  for (const path of ['true.md', 'contributions/TRUE.MD', '.git/config', '.github/workflows/ci.yml',
+    '.env', 'package.json', 'vercel.json', 'contributions/package.json', 'contributions/true.json']) {
+    const res = mockResponse();
+    await workHandler({
+      method: 'POST',
+      headers: { 'x-openrouter-key': 'test' },
+      body: {
+        projectId: 'publictest_true',
+        contribution: { cell: { x: 1, y: 2 }, files: [{ path, content: '{}' }] },
+      },
+    }, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.value.decision, 'rejected');
+    assert.equal(res.value.error, 'protected-file', path);
+    assert.match(res.value.message, /TRUE interdit de modifier les fichiers protégés/);
+  }
+  assert.equal(fetcher.mock.callCount(), 0);
+});
+
 const TRUE_MD_TEST = Buffer.from([
   '# Page noire',
   '',

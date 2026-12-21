@@ -4,8 +4,11 @@ import { readFileSync } from 'node:fs';
 import { analyzeFile, separateCodeAndText } from '../src/static.js';
 import { evaluateGreenLane } from '../src/road.js';
 import { reviewContribution } from '../src/index.js';
+import { parseDirectives } from '../src/directives.js';
 
 const policy = JSON.parse(readFileSync(new URL('../policies/example.json', import.meta.url), 'utf8'));
+const directivesYolo = parseDirectives(readFileSync(new URL('../examples/true.md', import.meta.url), 'utf8')
+  .replace('**Permissivité** : Strict', '**Permissivité** : YOLO'));
 const witness = 'TRUE-WITNESS-OK';
 const okReviewer = {
   moderateTexts: async () => ({ decision: 'approve', risks: [], reason: `ok ${witness}` }),
@@ -105,6 +108,47 @@ test('une contribution sans texte peut passer sans appel IA', async () => {
   const verdict = await reviewContribution(contribution('export const x = 1;\n'), { policy, reviewer: okReviewer });
   assert.equal(verdict.decision, 'approved');
   assert.equal(verdict.reviews.length, 0);
+});
+
+test('les fichiers protégés sont refusés sans revue IA, même en YOLO', async (t) => {
+  assert.equal(directivesYolo.permissivite, 'yolo');
+  const reviewer = {
+    moderateTexts: t.mock.fn(okReviewer.moderateTexts),
+    reviewChunk: t.mock.fn(okReviewer.reviewChunk),
+  };
+  const chemins = [
+    'true.md', 'docs/TrUe.Md', '.git', '.git/config', '.gitignore', '.gitattributes', '.gitmodules',
+    '.github/workflows/ci.yml', 'apps/.GITHUB/CODEOWNERS', '.true/agents.json', 'true.json', 'true.config.mjs',
+    '.env', '.env.production', 'vercel.json', 'netlify.toml', 'Dockerfile', 'docker-compose.yml',
+    'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'LICENSE', 'SECURITY.md',
+  ];
+  for (const operation of ['add', 'edit', 'delete']) {
+    for (const path of chemins) {
+      const files = [{ path: 'contributions/ciel.js', content: 'export const ciel = "étoilé";' },
+        operation === 'delete' ? { path } : { path, content: '{}' }];
+      const verdict = await reviewContribution(contribution('', { operation, files }),
+        { policy, reviewer, directives: directivesYolo });
+      assert.equal(verdict.decision, 'rejected', `${operation} ${path}`);
+      assert.deepEqual(verdict.blockers, ['protected-file']);
+      assert.equal(verdict.issues[0].code, 'protected-file');
+      assert.equal(verdict.issues[0].path, path);
+      assert.match(verdict.issues[0].message, /TRUE interdit de modifier les fichiers protégés/);
+    }
+  }
+  assert.equal(reviewer.moderateTexts.mock.callCount(), 0);
+  assert.equal(reviewer.reviewChunk.mock.callCount(), 0);
+});
+
+test('les fichiers ordinaires restent autorisés en YOLO', async () => {
+  const files = [
+    { path: 'contributions/ciel.js', content: 'export const ciel = "étoilé";' },
+    { path: 'contributions/package-notes.js', content: 'export const note = 1;' },
+  ];
+  const verdict = await reviewContribution(contribution('', { files }),
+    { policy, reviewer: okReviewer, directives: directivesYolo });
+  assert.equal(verdict.decision, 'approved');
+  assert.deepEqual(verdict.blockers, []);
+  assert.equal(verdict.issues.some((issue) => issue.code === 'protected-file'), false);
 });
 
 test('le doute est refusé en fail closed', async () => {
