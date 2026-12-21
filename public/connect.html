@@ -9,37 +9,45 @@
 </head>
 <body class="connect-page">
 <main class="connect-shell">
-  <header class="connect-head">
-    <h1>Work with TRUE protocol</h1>
-    <span id="repo" class="repo-badge">projet non configuré</span>
-  </header>
-
-  <section id="directives-zone" class="directives-bar" hidden aria-live="polite">
-    <p id="directives-summary" class="directives-summary"></p>
-    <div class="directives-meta">
-      <div id="directives-badges" class="directives-badges"></div>
-      <button id="directives-toggle" class="directives-toggle" type="button" aria-expanded="false">+ Directives</button>
-    </div>
-    <div id="directives-details" class="directives-details" hidden></div>
-  </section>
-
-  <div id="key-zone" class="key-zone"></div>
-
-  <div id="ctx-zone" class="ctx-zone" hidden></div>
-  <p id="ctx-state" class="ctx-state" hidden aria-live="polite"></p>
-
-  <textarea id="prompt" aria-label="Ce que vous voulez construire" placeholder="Décrivez votre ajout…"></textarea>
-
-  <div class="connect-actions">
-    <label class="toggle-switch" for="preview-mode">
-      <input id="preview-mode" type="checkbox" checked>
-      <span class="toggle-track" aria-hidden="true"></span>
-      <span id="preview-mode-label" class="toggle-label">Aperçu avant ajout</span>
-    </label>
-    <button id="work" class="work-button" type="button">Work</button>
+  <div id="connect-loader" class="connect-loader" role="status" aria-live="polite">
+    <div class="connect-spinner" aria-hidden="true"></div>
+    <strong>TRUE protocol</strong>
+    <span>Préparation de la session…</span>
   </div>
-  <div id="status" class="status" aria-live="polite"></div>
-  <section id="preview-zone" class="preview-zone" hidden aria-live="polite"></section>
+
+  <div id="connect-content" hidden>
+    <header class="connect-head">
+      <h1>Work with TRUE protocol</h1>
+      <span id="repo" class="repo-badge">projet non configuré</span>
+    </header>
+
+    <section id="directives-zone" class="directives-bar" hidden aria-live="polite">
+      <p id="directives-summary" class="directives-summary"></p>
+      <div class="directives-meta">
+        <div id="directives-badges" class="directives-badges"></div>
+        <button id="directives-toggle" class="directives-toggle" type="button" aria-expanded="false">+ Directives</button>
+      </div>
+      <div id="directives-details" class="directives-details" hidden></div>
+    </section>
+
+    <div id="key-zone" class="key-zone"></div>
+
+    <div id="ctx-zone" class="ctx-zone" hidden></div>
+    <p id="ctx-state" class="ctx-state" hidden aria-live="polite"></p>
+
+    <textarea id="prompt" aria-label="Ce que vous voulez construire" placeholder="Décrivez votre ajout…"></textarea>
+
+    <div class="connect-actions">
+      <label class="toggle-switch" for="preview-mode">
+        <input id="preview-mode" type="checkbox" checked>
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span id="preview-mode-label" class="toggle-label">Aperçu avant ajout</span>
+      </label>
+      <button id="work" class="work-button" type="button">Work</button>
+    </div>
+    <div id="status" class="status" aria-live="polite"></div>
+    <section id="preview-zone" class="preview-zone" hidden aria-live="polite"></section>
+  </div>
 </main>
 <script src="/connect-page.js"></script>
 </body>
