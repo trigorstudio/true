@@ -152,6 +152,37 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   max-width: 500px;
   padding: 14px 16px 16px;
 }
+.connect-loader[hidden],
+#connect-content[hidden] { display: none; }
+.connect-loader {
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  text-align: center;
+}
+.connect-loader strong {
+  font-size: 1rem;
+  letter-spacing: .02em;
+  color: #79ffe1;
+}
+.connect-loader span {
+  font-size: .82rem;
+  color: #9aa7bd;
+}
+.connect-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid #1e3147;
+  border-top-color: #79ffe1;
+  animation: trueSpin .75s linear infinite;
+}
+@keyframes trueSpin {
+  to { transform: rotate(360deg); }
+}
 .connect-head {
   display: flex;
   align-items: center;

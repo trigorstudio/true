@@ -445,3 +445,70 @@ test('retour OpenRouter OAuth restaure le projet et le prompt même si callback_
   assert.match(replacedUrl, /repo=trigorstudio%2Fpublictest_true/);
   assert.equal(replacedUrl.includes('code='), false);
 });
+
+test('un loader TRUE protocol reste affiché jusqu’au chargement des directives puis affiche toute la fenêtre d’un coup', async () => {
+  assert.match(connectPage, /id="connect-loader"/);
+  assert.match(connectPage, /id="connect-content" hidden/);
+  assert.match(connectPage, /Préparation de la session/);
+
+  function makeEl(tag) {
+    return {
+      tag,
+      children: [],
+      attributes: new Map(),
+      hidden: false,
+      value: '',
+      textContent: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener() {},
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      focus() {},
+    };
+  }
+  const ids = new Map([
+    'connect-loader', 'connect-content',
+    'repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state',
+    'preview-mode', 'preview-mode-label', 'preview-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, makeEl('div')]));
+  ids.get('connect-content').hidden = true;
+  ids.get('directives-zone').hidden = true;
+
+  let resolveDirectives;
+  runInNewContext(connectPageScript, {
+    URL,
+    URLSearchParams,
+    fetch: () => new Promise((resolve) => { resolveDirectives = resolve; }),
+    window: {
+      location: { href: 'https://true-lemon.vercel.app/connect.html?project=publictest_true', search: '?project=publictest_true' },
+      sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || null,
+      createElement: makeEl,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+
+  // Pendant le chargement : loader visible, contenu masqué
+  assert.equal(ids.get('connect-loader').hidden, false);
+  assert.equal(ids.get('connect-content').hidden, true);
+
+  resolveDirectives({
+    ok: true,
+    json: async () => ({
+      directivePrincipale: 'Page noire collaborative.',
+      pegi: 7,
+      drapeaux: [],
+      details: { nature: 'Page noire collaborative.', primordiales: '', secondaires: '', interdictions: '' },
+    }),
+  });
+  await new Promise((r) => setTimeout(r, 10));
+
+  // Après chargement : loader masqué, contenu + directives visibles ensemble
+  assert.equal(ids.get('connect-loader').hidden, true);
+  assert.equal(ids.get('connect-content').hidden, false);
+  assert.equal(ids.get('directives-zone').hidden, false);
+});

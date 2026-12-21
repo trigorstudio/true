@@ -194,6 +194,8 @@
   }
 
   const lockIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2" stroke="#79ffe1" stroke-width="2"/><rect x="5" y="10" width="14" height="10" rx="2" fill="#173f34" stroke="#79ffe1" stroke-width="1.5"/><path d="M12 14v2" stroke="#bfffe9" stroke-width="2" stroke-linecap="round"/></svg>';
+  const connectLoader = document.getElementById('connect-loader');
+  const connectContent = document.getElementById('connect-content');
   const repoElement = document.getElementById('repo');
   const keyZone = document.getElementById('key-zone');
   const promptElement = document.getElementById('prompt');
@@ -668,10 +670,15 @@
   if (promptRestaure && promptElement && !promptElement.value) {
     promptElement.value = promptRestaure;
   }
+  function afficherInterface() {
+    if (connectLoader) connectLoader.hidden = true;
+    if (connectContent) connectContent.hidden = false;
+  }
+
   majModeApercu();
   renderKeyZone();
   afficheContexte();
   afficheEtatCase();
-  chargeDirectivesProjet();
-  finaliserConnexionOpenRouter();
+  Promise.allSettled([chargeDirectivesProjet(), finaliserConnexionOpenRouter()])
+    .finally(afficherInterface);
 })();
