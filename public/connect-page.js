@@ -62,6 +62,14 @@
   const promptElement = document.getElementById('prompt');
   const workButton = document.getElementById('work');
   const statusElement = document.getElementById('status');
+  const previewModeInput = document.getElementById('preview-mode');
+  const previewModeLabel = document.getElementById('preview-mode-label');
+  const previewModeHelp = document.getElementById('preview-mode-help');
+  const previewZone = document.getElementById('preview-zone');
+
+  let apercuAvant = previewModeInput ? previewModeInput.checked !== false : true;
+  let apercuEnAttente = null;
+  let apercuUrl = null;
 
   repoElement.textContent = repo || projectId || 'projet non configuré';
 
@@ -195,6 +203,164 @@
     } catch (error) { /* silencieux : l'état n'est qu'une aide */ }
   }
 
+  function libereApercuUrl() {
+    if (apercuUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(apercuUrl);
+    }
+    apercuUrl = null;
+  }
+
+  function effaceApercu() {
+    apercuEnAttente = null;
+    libereApercuUrl();
+    if (previewZone) {
+      previewZone.hidden = true;
+      previewZone.replaceChildren();
+    }
+  }
+
+  function majModeApercu() {
+    apercuAvant = previewModeInput ? Boolean(previewModeInput.checked) : true;
+    if (previewModeLabel) {
+      previewModeLabel.textContent = apercuAvant ? 'Aperçu avant ajout' : 'Ajout automatique';
+    }
+    if (previewModeHelp) {
+      previewModeHelp.textContent = apercuAvant
+        ? 'La fenêtre reste ouverte et affiche un aperçu avant de publier.'
+        : 'L’ajout est envoyé et fusionné directement s’il est validé.';
+    }
+    workButton.textContent = apercuAvant ? 'Voir l’aperçu' : 'Work';
+  }
+
+  function documentApercu(html, css) {
+    const cssPropre = String(css || '').replace(/<\/style/gi, '<\\/style');
+    return '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+      + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:;">'
+      + '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;position:relative;}</style>'
+      + `<style>${cssPropre}</style></head><body>${html || ''}</body></html>`;
+  }
+
+  function traiterPublication(response, result) {
+    if (result.pullRequest) {
+      const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
+      setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
+        + (result.fusionnee ? 'La page se recharge…' : result.pullRequest.url),
+      response.ok ? 'ok' : 'error');
+      if (result.fusionnee) {
+        // On previent la page qui a ouvert cette fenetre, puis on se ferme.
+        try {
+          if (window.opener) window.opener.postMessage({ type: 'true:merged', repo, numero: result.pullRequest.numero }, '*');
+        } catch (error) { /* fenetre ouverte sans parent */ }
+        setTimeout(() => window.close(), 1200);
+      }
+    } else {
+      setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
+    }
+  }
+
+  function afficheApercu(result) {
+    if (!previewZone) return;
+    libereApercuUrl();
+    apercuEnAttente = result;
+
+    const contribution = result.contribution || {};
+    const fichiers = Array.isArray(contribution.files) ? contribution.files : [];
+    const fichierHtml = fichiers.find((f) => typeof f?.path === 'string' && f.path.endsWith('.html'));
+    const fichierCss = fichiers.find((f) => typeof f?.path === 'string' && f.path.endsWith('.css'));
+
+    const entete = document.createElement('div');
+    entete.className = 'preview-header';
+    const titre = document.createElement('h2');
+    titre.className = 'preview-title';
+    titre.textContent = contribution.manifest?.adds
+      ? `Aperçu : ${contribution.manifest.adds}`
+      : 'Aperçu de votre ajout';
+    const meta = document.createElement('span');
+    meta.className = 'preview-meta';
+    meta.textContent = `Verdict ${result.decision} · voie ${result.lane}`;
+    entete.append(titre, meta);
+
+    let visuel;
+    if (fichierHtml && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const iframe = document.createElement('iframe');
+      iframe.className = 'preview-frame';
+      iframe.title = 'Aperçu de la contribution';
+      iframe.setAttribute('sandbox', '');
+      const blob = new Blob([documentApercu(fichierHtml.content, fichierCss?.content || '')], { type: 'text/html' });
+      apercuUrl = URL.createObjectURL(blob);
+      iframe.src = apercuUrl;
+      visuel = iframe;
+    } else {
+      const pre = document.createElement('pre');
+      pre.className = 'preview-code';
+      pre.textContent = JSON.stringify(result.cellule || contribution, null, 2);
+      visuel = pre;
+    }
+
+    const note = document.createElement('p');
+    note.className = 'preview-note';
+    note.textContent = 'Rien n’a encore été envoyé sur le site. Confirmez pour publier ou annulez pour modifier.';
+
+    const actions = document.createElement('div');
+    actions.className = 'preview-actions';
+    const confirmer = document.createElement('button');
+    confirmer.id = 'confirm-work';
+    confirmer.type = 'button';
+    confirmer.className = 'work-button';
+    confirmer.textContent = 'Confirmer l’ajout';
+    confirmer.addEventListener('click', confirmerApercu);
+
+    const annuler = document.createElement('button');
+    annuler.id = 'cancel-preview';
+    annuler.type = 'button';
+    annuler.className = 'cancel-button';
+    annuler.textContent = 'Annuler';
+    annuler.addEventListener('click', () => {
+      effaceApercu();
+      setStatus('Aperçu annulé : rien n’a été envoyé.', '');
+      promptElement.focus?.();
+    });
+
+    actions.append(confirmer, annuler);
+    previewZone.replaceChildren(entete, visuel, note, actions);
+    previewZone.hidden = false;
+    previewZone.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  async function confirmerApercu() {
+    if (!apercuEnAttente?.contribution) return;
+    if (!openRouterKey) return setStatus('Ajoutez d’abord votre clé OpenRouter.', 'error');
+    const confirmerBtn = document.getElementById('confirm-work');
+    const annulerBtn = document.getElementById('cancel-preview');
+    workButton.disabled = true;
+    if (confirmerBtn) confirmerBtn.disabled = true;
+    if (annulerBtn) annulerBtn.disabled = true;
+    setStatus('Validation finale et publication…');
+    try {
+      const response = await fetch('/api/work', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
+        body: JSON.stringify({
+          projectId,
+          protocol: 'TRUE/0.1',
+          contribution: apercuEnAttente.contribution,
+          context: contexte,
+          preview: false,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.pullRequest) effaceApercu();
+      traiterPublication(response, result);
+    } catch (error) {
+      setStatus(error.message, 'error');
+    } finally {
+      workButton.disabled = false;
+      if (confirmerBtn) confirmerBtn.disabled = false;
+      if (annulerBtn) annulerBtn.disabled = false;
+      afficheEtatCase();
+    }
+  }
+
   async function work() {
     const intention = promptElement.value.trim();
     setStatus('');
@@ -202,29 +368,21 @@
     if (!projectId) return setStatus('Indiquez l’identifiant d’un projet enregistré dans le snippet.', 'error');
     if (intention.length < 3) return setStatus('Décrivez ce que vous voulez construire.', 'error');
 
+    effaceApercu();
     workButton.disabled = true;
     setStatus('Construction et audit…');
     try {
       const response = await fetch('/api/work', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
-        body: JSON.stringify({ projectId, protocol: 'TRUE/0.1', intention, context: contexte })
+        body: JSON.stringify({ projectId, protocol: 'TRUE/0.1', intention, context: contexte, preview: apercuAvant })
       });
       const result = await response.json().catch(() => ({}));
-      if (result.pullRequest) {
-        const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
-        setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
-          + (result.fusionnee ? 'La page se recharge…' : result.pullRequest.url),
-        response.ok ? 'ok' : 'error');
-        if (result.fusionnee) {
-          // On previent la page qui a ouvert cette fenetre, puis on se ferme.
-          try {
-            if (window.opener) window.opener.postMessage({ type: 'true:merged', repo, numero: result.pullRequest.numero }, '*');
-          } catch (error) { /* fenetre ouverte sans parent */ }
-          setTimeout(() => window.close(), 1200);
-        }
+      if (response.ok && result.preview && result.contribution) {
+        afficheApercu(result);
+        setStatus(result.message || 'Aperçu prêt : confirmez pour publier ou annulez.', 'ok');
       } else {
-        setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
+        traiterPublication(response, result);
       }
     } catch (error) {
       setStatus(error.message, 'error');
@@ -235,6 +393,14 @@
   }
 
   workButton.addEventListener('click', work);
+  if (previewModeInput) {
+    previewModeInput.addEventListener('change', () => {
+      majModeApercu();
+      if (!apercuAvant) effaceApercu();
+    });
+  }
+  window.addEventListener?.('beforeunload', libereApercuUrl);
+  majModeApercu();
   renderKeyZone();
   afficheContexte();
   afficheEtatCase();
