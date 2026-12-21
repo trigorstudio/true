@@ -43,10 +43,14 @@
         <span class="toggle-track" aria-hidden="true"></span>
         <span id="preview-mode-label" class="toggle-label">Aperçu avant ajout</span>
       </label>
-      <button id="work" class="work-button" type="button">Work</button>
+      <div class="connect-actions-right">
+        <button id="history-toggle" class="history-toggle" type="button" aria-expanded="false">Historique</button>
+        <button id="work" class="work-button" type="button">Work</button>
+      </div>
     </div>
     <div id="status" class="status" aria-live="polite"></div>
     <section id="preview-zone" class="preview-zone" hidden aria-live="polite"></section>
+    <section id="history-zone" class="history-zone" hidden aria-live="polite"></section>
   </div>
 </main>
 <script src="/connect-page.js"></script>

@@ -4,6 +4,7 @@
   const CLE_PKCE_VERIFIER = 'true.openrouter.pkce.verifier';
   const CLE_PKCE_METHOD = 'true.openrouter.pkce.method';
   const CLE_PKCE_RETURN = 'true.openrouter.pkce.return';
+  const CLE_HISTORIQUE = 'true.history.v1';
 
   const params = new URLSearchParams(window.location.search);
   let promptRestaure = '';
@@ -204,6 +205,8 @@
   const previewModeInput = document.getElementById('preview-mode');
   const previewModeLabel = document.getElementById('preview-mode-label');
   const previewZone = document.getElementById('preview-zone');
+  const historyToggle = document.getElementById('history-toggle');
+  const historyZone = document.getElementById('history-zone');
   const directivesZone = document.getElementById('directives-zone');
   const directivesSummary = document.getElementById('directives-summary');
   const directivesBadges = document.getElementById('directives-badges');
@@ -551,6 +554,219 @@
       + `</head><body><main id="scène"><div id="contributions">${blocsHtml.join('')}</div></main></body></html>`;
   }
 
+  const LIBELLES_ETAPES = {
+    'audit-prompt': 'Audit du prompt',
+    generation: 'Génération du code',
+    'audit-contribution': 'Audit de la contribution',
+  };
+
+  function lireHistorique() {
+    try {
+      const brut = window.localStorage.getItem(CLE_HISTORIQUE);
+      const parsed = brut ? JSON.parse(brut) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function ecrireHistorique(liste) {
+    try {
+      window.localStorage.setItem(CLE_HISTORIQUE, JSON.stringify(liste.slice(0, 20)));
+    } catch (error) { /* stockage plein ou désactivé */ }
+  }
+
+  let historique = lireHistorique();
+
+  function resumeUsage(calls) {
+    const liste = Array.isArray(calls) ? calls : [];
+    let totalTokens = 0;
+    let totalCost = 0;
+    let aCost = false;
+    for (const c of liste) {
+      const u = c?.usage;
+      if (!u) continue;
+      if (typeof u.total_tokens === 'number') totalTokens += u.total_tokens;
+      else if (typeof u.prompt_tokens === 'number' || typeof u.completion_tokens === 'number') {
+        totalTokens += (u.prompt_tokens || 0) + (u.completion_tokens || 0);
+      }
+      if (typeof u.cost === 'number') { totalCost += u.cost; aCost = true; }
+    }
+    const morceaux = [];
+    if (liste.length) morceaux.push(`${liste.length} appel${liste.length > 1 ? 's' : ''} IA`);
+    if (totalTokens) morceaux.push(`${totalTokens} tokens`);
+    if (aCost) morceaux.push(`$${totalCost.toFixed(5)}`);
+    return morceaux.join(' · ');
+  }
+
+  function majBoutonHistorique() {
+    if (!historyToggle) return;
+    const n = historique.length;
+    historyToggle.textContent = n ? `Historique (${n})` : 'Historique';
+    historyToggle.className = n ? 'history-toggle has-items' : 'history-toggle';
+  }
+
+  function ajouteHistorique(entree) {
+    historique = [entree, ...historique].slice(0, 20);
+    ecrireHistorique(historique);
+    majBoutonHistorique();
+    if (historyZone && !historyZone.hidden) renderHistorique();
+  }
+
+  function formatePromptAppel(call) {
+    if (Array.isArray(call?.messages)) {
+      return call.messages.map((m) => `[${m.role || 'message'}]\n${m.content || ''}`).join('\n\n');
+    }
+    const blocs = [];
+    if (call?.instructions) blocs.push(`[instructions]\n${call.instructions}`);
+    if (call?.state !== undefined) blocs.push(`[state]\n${JSON.stringify(call.state, null, 2)}`);
+    return blocs.join('\n\n');
+  }
+
+  function renderHistorique() {
+    if (!historyZone) return;
+    const head = document.createElement('div');
+    head.className = 'history-head';
+    const titre = document.createElement('strong');
+    titre.textContent = `Historique (${historique.length})`;
+    head.append(titre);
+    if (historique.length) {
+      const vider = document.createElement('button');
+      vider.type = 'button';
+      vider.className = 'history-clear';
+      vider.textContent = 'Vider';
+      vider.addEventListener('click', () => {
+        historique = [];
+        ecrireHistorique([]);
+        majBoutonHistorique();
+        renderHistorique();
+      });
+      head.append(vider);
+    }
+
+    if (!historique.length) {
+      const vide = document.createElement('p');
+      vide.className = 'history-empty';
+      vide.textContent = 'Aucun envoi enregistré pour l’instant.';
+      historyZone.replaceChildren(head, vide);
+      return;
+    }
+
+    const items = historique.map((item) => {
+      const card = document.createElement('article');
+      card.className = 'history-entry';
+
+      const entete = document.createElement('div');
+      entete.className = 'history-entry-head';
+      const badge = document.createElement('span');
+      badge.className = `history-badge ${item.kind || ''}`;
+      badge.textContent = item.label || 'Envoi';
+      const meta = document.createElement('span');
+      meta.className = 'history-meta';
+      const heure = item.date ? item.date.slice(11, 19) : '';
+      const usageTxt = resumeUsage(item.trace?.calls);
+      meta.textContent = [item.mode, heure, usageTxt].filter(Boolean).join(' · ');
+      entete.append(badge, meta);
+      card.append(entete);
+
+      if (item.intention) {
+        const lblPrompt = document.createElement('p');
+        lblPrompt.className = 'history-label';
+        lblPrompt.textContent = 'Prompt envoyé';
+        const txtPrompt = document.createElement('p');
+        txtPrompt.className = 'history-text';
+        txtPrompt.textContent = item.intention;
+        card.append(lblPrompt, txtPrompt);
+      }
+
+      if (item.message) {
+        const lblRes = document.createElement('p');
+        lblRes.className = 'history-label';
+        lblRes.textContent = 'Résultat';
+        const txtRes = document.createElement('p');
+        txtRes.className = 'history-text';
+        txtRes.textContent = item.message;
+        card.append(lblRes, txtRes);
+      }
+
+      const audits = Array.isArray(item.trace?.audits) ? item.trace.audits : [];
+      if (audits.length) {
+        const lblVerif = document.createElement('p');
+        lblVerif.className = 'history-label';
+        lblVerif.textContent = 'Vérification TRUE';
+        const lignes = [];
+        for (const a of audits) {
+          const nom = LIBELLES_ETAPES[a.step] || a.step;
+          lignes.push(`${nom} : ${a.decision} (voie ${a.lane})`);
+          if (a.blockers?.length) lignes.push(`  Bloquants : ${a.blockers.join(', ')}`);
+          for (const r of (a.reviews || [])) {
+            const prob = typeof r.decisionProbability === 'number' ? ` · p=${r.decisionProbability.toFixed(2)}` : '';
+            lignes.push(`  - [${r.kind}${prob}] ${r.reason || r.decision}`);
+          }
+        }
+        const preVerif = document.createElement('pre');
+        preVerif.className = 'history-pre';
+        preVerif.textContent = lignes.join('\n');
+        card.append(lblVerif, preVerif);
+      }
+
+      const calls = Array.isArray(item.trace?.calls) ? item.trace.calls : [];
+      if (calls.length) {
+        const details = document.createElement('details');
+        details.className = 'history-details';
+        const summary = document.createElement('summary');
+        summary.textContent = `Voir le détail complet payé (${calls.length} appel${calls.length > 1 ? 's' : ''} IA)`;
+        details.append(summary);
+
+        for (const call of calls) {
+          const bloc = document.createElement('div');
+          bloc.className = 'history-call';
+          const h = document.createElement('div');
+          h.className = 'history-call-head';
+          const nomEtape = LIBELLES_ETAPES[call.step] || call.step || call.kind;
+          const u = call.usage;
+          const tok = u ? [
+            typeof u.prompt_tokens === 'number' ? `in:${u.prompt_tokens}` : '',
+            typeof u.completion_tokens === 'number' ? `out:${u.completion_tokens}` : '',
+            typeof u.cost === 'number' ? `$${u.cost.toFixed(5)}` : '',
+          ].filter(Boolean).join(' ') : '';
+          h.textContent = [nomEtape, call.model, tok].filter(Boolean).join(' · ');
+          bloc.append(h);
+
+          const promptTxt = formatePromptAppel(call);
+          if (promptTxt) {
+            const lp = document.createElement('p');
+            lp.className = 'history-label';
+            lp.textContent = 'Prompt complet envoyé au modèle';
+            const pp = document.createElement('pre');
+            pp.className = 'history-pre';
+            pp.textContent = promptTxt;
+            bloc.append(lp, pp);
+          }
+
+          const repTxt = typeof call.response === 'string'
+            ? call.response
+            : (call.response ? JSON.stringify(call.response, null, 2) : '');
+          if (repTxt) {
+            const lr = document.createElement('p');
+            lr.className = 'history-label';
+            lr.textContent = 'Réponse du modèle';
+            const pr = document.createElement('pre');
+            pr.className = 'history-pre';
+            pr.textContent = repTxt;
+            bloc.append(lr, pr);
+          }
+          details.append(bloc);
+        }
+        card.append(details);
+      }
+
+      return card;
+    });
+
+    historyZone.replaceChildren(head, ...items);
+  }
+
   function traiterPublication(response, result) {
     if (result.decision && result.decision !== 'approved') {
       setStatus(result.message || 'L’audit n’a pas validé la demande.', 'error');
@@ -559,14 +775,16 @@
     if (result.pullRequest) {
       const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
       setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
-        + (result.fusionnee ? 'La page se recharge…' : result.pullRequest.url),
+        + (result.fusionnee
+          ? 'La page s’est mise à jour ; consultez l’historique ou fermez cette fenêtre quand vous voulez.'
+          : result.pullRequest.url),
       response.ok ? 'ok' : 'error');
       if (result.fusionnee) {
-        // On previent la page qui a ouvert cette fenetre, puis on se ferme.
+        // On prévient la page hôte pour qu'elle se mette à jour, sans fermer la fenêtre :
+        // l'utilisateur peut consulter l'historique complet de ce qu'il a payé puis fermer lui-même.
         try {
           if (window.opener) window.opener.postMessage({ type: 'true:merged', repo, numero: result.pullRequest.numero }, '*');
-        } catch (error) { /* fenetre ouverte sans parent */ }
-        setTimeout(() => window.close(), 1200);
+        } catch (error) { /* fenêtre ouverte sans parent */ }
       }
     } else {
       setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
@@ -665,6 +883,18 @@
         }),
       });
       const result = await response.json().catch(() => ({}));
+      const intentionConfirmee = apercuEnAttente?.contribution?.manifest?.intention || promptElement.value.trim();
+      ajouteHistorique({
+        date: new Date().toISOString(),
+        mode: 'Confirmation',
+        intention: intentionConfirmee,
+        kind: response.ok && result.pullRequest ? 'ok' : 'error',
+        label: result.fusionnee ? 'Accepté & fusionné' : result.pullRequest ? 'PR créée' : result.decision === 'rejected' ? 'Refusé' : 'Erreur',
+        message: result.pullRequest
+          ? `PR #${result.pullRequest.numero} (${result.fusionnee ? 'fusionnée' : 'en attente'})`
+          : (result.message || result.error || `Réponse ${response.status}`),
+        trace: result.trace || null,
+      });
       if (response.ok && result.pullRequest) effaceApercu();
       traiterPublication(response, result);
     } catch (error) {
@@ -707,7 +937,28 @@
         body: JSON.stringify({ projectId, protocol: 'TRUE/0.1', intention, context: contexte, preview: apercuAvant })
       });
       const result = await response.json().catch(() => ({}));
-      if (response.ok && result.decision === 'approved' && result.preview && result.contribution) {
+      const estOkApercu = response.ok && result.decision === 'approved' && result.preview && result.contribution;
+      const estOkPub = response.ok && Boolean(result.pullRequest);
+      ajouteHistorique({
+        date: new Date().toISOString(),
+        mode: apercuAvant ? 'Aperçu' : 'Envoi direct',
+        intention,
+        kind: estOkApercu || estOkPub ? 'ok' : 'error',
+        label: estOkApercu
+          ? 'Aperçu prêt'
+          : result.fusionnee
+            ? 'Accepté & fusionné'
+            : result.pullRequest
+              ? 'PR créée'
+              : result.decision === 'rejected'
+                ? 'Refusé'
+                : 'Erreur',
+        message: result.pullRequest
+          ? `PR #${result.pullRequest.numero} (${result.fusionnee ? 'fusionnée' : 'en attente'})`
+          : (result.message || result.error || `Réponse ${response.status}`),
+        trace: result.trace || null,
+      });
+      if (estOkApercu) {
         afficheApercu(result);
         setStatus(result.message || 'Aperçu prêt : confirmez pour publier ou annulez.', 'ok');
       } else {
@@ -728,6 +979,17 @@
       if (!apercuAvant) effaceApercu();
     });
   }
+  if (historyToggle && historyZone) {
+    historyToggle.addEventListener('click', () => {
+      const ouvert = historyZone.hidden;
+      historyZone.hidden = !ouvert;
+      historyToggle.setAttribute('aria-expanded', String(ouvert));
+      if (ouvert) {
+        renderHistorique();
+        historyZone.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  }
   if (directivesToggle && directivesDetails) {
     directivesToggle.addEventListener('click', () => {
       const ouvert = directivesDetails.hidden;
@@ -746,6 +1008,7 @@
   }
 
   majModeApercu();
+  majBoutonHistorique();
   renderKeyZone();
   afficheContexte();
   afficheEtatCase();

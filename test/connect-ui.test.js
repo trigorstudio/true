@@ -34,7 +34,7 @@ test('la fenêtre connect hébergée est compacte, sans texte inutile, avec dire
 });
 
 test('la home expose le snippet et la présentation du protocole', () => {
-  assert.match(home, /collab with recursive self review/);
+  assert.match(home, /Pay to contribute/);
   assert.match(home, /TRUE protocol:/);
   assert.match(home, /Transparent Review,<br>User Evaluation/);
   assert.match(home, /Ajoutez ça à votre projet/);
@@ -155,9 +155,11 @@ test('le manifeste de GitHub App demande les droits d’écriture nécessaires a
   assert.match(manifeste, /true-lemon\.vercel\.app/);
 });
 
-test('après une fusion, la fenêtre TRUE prévient la page hôte et se ferme', () => {
+test('après une fusion, la fenêtre TRUE prévient la page hôte sans se fermer automatiquement', () => {
   assert.match(connectPageScript, /postMessage\(\{ type: 'true:merged'/);
-  assert.match(connectPageScript, /window\.close\(\)/);
+  assert.equal(/window\.close\(\)/.test(connectPageScript), false, 'l’utilisateur ferme lui-même la fenêtre après avoir vu l’historique');
+  assert.match(connectPage, /id="history-toggle"/);
+  assert.match(connectPage, /id="history-zone"/);
   assert.match(connectEmbed, /addEventListener\('message'/);
   assert.match(connectEmbed, /data\.type === 'true:merged'/);
   assert.match(connectEmbed, /window\.location\.reload\(\)/);
@@ -403,7 +405,7 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   assert.equal(ids.get('preview-zone').hidden, true);
   assert.equal(fenetreFermee, false);
 
-  // 3) Nouvel aperçu puis confirmation : publie la contribution et ferme la fenêtre
+  // 3) Nouvel aperçu puis confirmation : publie la contribution et laisse la fenêtre ouverte
   await ids.get('work').trigger('click');
   const confirmBtn = findById(ids.get('preview-zone'), 'confirm-work');
   assert.ok(confirmBtn);
@@ -411,11 +413,11 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   assert.equal(appelsFetch.length, 3);
   assert.equal(appelsFetch[2].body.preview, false);
   assert.deepEqual(appelsFetch[2].body.contribution, contributionApercu);
-  assert.equal(fenetreFermee, true);
+  assert.equal(fenetreFermee, false);
   assert.equal(messagesParent.length, 1);
   assert.equal(messagesParent[0].type, 'true:merged');
 
-  // 4) Bascule en mode ajout automatique : envoie preview: false directement
+  // 4) Bascule en mode ajout automatique : envoie preview: false directement sans fermer la fenêtre
   fenetreFermee = false;
   ids.get('preview-mode').checked = false;
   await ids.get('preview-mode').trigger('change');
@@ -424,7 +426,7 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   await ids.get('work').trigger('click');
   assert.equal(appelsFetch.length, 4);
   assert.equal(appelsFetch[3].body.preview, false);
-  assert.equal(fenetreFermee, true);
+  assert.equal(fenetreFermee, false);
 
   const status = ids.get('status');
   Object.defineProperty(status, 'innerHTML', {
@@ -592,4 +594,105 @@ test('un loader TRUE protocol reste affiché jusqu’au chargement des directive
   assert.equal(ids.get('connect-loader').hidden, true);
   assert.equal(ids.get('connect-content').hidden, false);
   assert.equal(ids.get('directives-zone').hidden, false);
+});
+
+test('le bouton Historique enregistre le prompt complet, la vérification et les appels IA payés', async () => {
+  function makeEl(tag) {
+    return {
+      tag,
+      children: [],
+      attributes: new Map(),
+      listeners: new Map(),
+      hidden: false,
+      checked: false,
+      value: '',
+      textContent: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(type, fn) { this.listeners.set(type, fn); },
+      async trigger(type) { const fn = this.listeners.get(type); if (fn) return fn(); },
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      focus() {},
+    };
+  }
+  function collectText(node) {
+    if (!node) return '';
+    return [node.textContent || '', ...(node.children || []).map(collectText)].join('\n');
+  }
+
+  const ids = new Map([
+    'connect-loader', 'connect-content', 'repo', 'key-zone', 'prompt', 'work', 'status',
+    'ctx-zone', 'ctx-state', 'preview-mode', 'preview-mode-label', 'preview-zone',
+    'history-toggle', 'history-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, makeEl('div')]));
+  ids.get('preview-mode').checked = false;
+  ids.get('history-zone').hidden = true;
+  ids.get('prompt').value = 'Ajoute une comète bleue brillante';
+
+  const localStore = new Map([['true.openrouter.persist', 'sk-or-test-key-999999']]);
+  runInNewContext(connectPageScript, {
+    URL,
+    URLSearchParams,
+    fetch: async (url) => {
+      if (String(url).startsWith('/api/directives')) {
+        return { ok: true, json: async () => ({ directivePrincipale: 'Page noire.', pegi: 7, drapeaux: [] }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          decision: 'rejected',
+          lane: 'green',
+          message: 'Prompt refusé pour test.',
+          trace: {
+            intention: 'Ajoute une comète bleue brillante',
+            audits: [{
+              step: 'audit-prompt',
+              decision: 'rejected',
+              lane: 'green',
+              blockers: ['text-moderation:rejected'],
+              reviews: [{ kind: 'text-moderation', decision: 'rejected', decisionProbability: 0.12, reason: 'Raison complète de vérification.' }],
+            }],
+            calls: [{
+              step: 'audit-prompt',
+              kind: 'critic',
+              model: 'deepseek/deepseek-v4.1-flash-1214',
+              messages: [
+                { role: 'system', content: 'Consigne complète de modération' },
+                { role: 'user', content: 'Ajoute une comète bleue brillante' },
+              ],
+              response: '{"decision":"reject","reason":"Raison complète de vérification."}',
+              usage: { prompt_tokens: 120, completion_tokens: 45, total_tokens: 165, cost: 0.00012 },
+            }],
+          },
+        }),
+      };
+    },
+    window: {
+      location: { href: 'https://true-lemon.vercel.app/connect.html?project=publictest_true', search: '?project=publictest_true' },
+      sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      localStorage: {
+        getItem: (k) => localStore.get(k) || null,
+        setItem: (k, v) => localStore.set(k, v),
+        removeItem: (k) => localStore.delete(k),
+      },
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || null,
+      createElement: makeEl,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+
+  await ids.get('work').trigger('click');
+  assert.equal(ids.get('history-toggle').textContent, 'Historique (1)');
+
+  await ids.get('history-toggle').trigger('click');
+  assert.equal(ids.get('history-zone').hidden, false);
+  const rendu = collectText(ids.get('history-zone'));
+  assert.match(rendu, /Ajoute une comète bleue brillante/);
+  assert.match(rendu, /Raison complète de vérification/);
+  assert.match(rendu, /Consigne complète de modération/);
+  assert.match(rendu, /165 tokens/);
 });

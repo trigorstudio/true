@@ -44,7 +44,8 @@ export async function reviewContribution(contribution, options = {}) {
     decisionModel: verificationModels?.decision,
     permissivite: directives?.permissivite,
     approveThreshold: policy.escalation?.approveThreshold,
-    fetcher: options.fetcher
+    fetcher: options.fetcher,
+    onCall: options.onCall
   });
 
   const texts = analyses.flatMap((file) => file.texts.map((text) => ({ ...text, path: file.path })));
