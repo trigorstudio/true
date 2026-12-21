@@ -166,7 +166,7 @@ test('la fenêtre reste concise et sans doublon', () => {
   assert.equal(/TRUE audite et valide\./.test(connectPage), false);
 });
 
-test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async () => {
+test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async (t) => {
   assert.match(connectPage, /<input id="preview-mode" type="checkbox" checked>/);
   assert.match(connectPage, /id="preview-zone"/);
   assert.match(connectPage, /frame-src blob:/);
@@ -224,6 +224,7 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   const messagesParent = [];
   let fenetreFermee = false;
   let blobCompteur = 0;
+  let refus;
 
   const contributionApercu = {
     cell: { x: 0, y: 0 },
@@ -271,6 +272,7 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
       }
       const body = JSON.parse(options.body);
       appelsFetch.push({ url, body });
+      if (refus) return { ok: true, status: 200, json: async () => refus };
       if (body.preview) {
         return {
           ok: true,
@@ -368,4 +370,55 @@ test('le mode aperçu avant ajout est coché par défaut et isole la preview dan
   assert.equal(appelsFetch.length, 4);
   assert.equal(appelsFetch[3].body.preview, false);
   assert.equal(fenetreFermee, true);
+
+  const status = ids.get('status');
+  await t.test('un refus du prompt affiche le motif, les règles et les problèmes en texte brut', async () => {
+    Object.defineProperty(status, 'innerHTML', {
+      set() { assert.fail('Le motif de refus ne doit pas être interprété comme du HTML'); },
+    });
+    refus = {
+      step: 'prompt-audit',
+      decision: 'rejected',
+      message: 'Le prompt a été refusé à l’audit.',
+      blockers: ['text-moderation:doubt'],
+      reviews: [{ reason: 'p(approve)=0.65. <em>Le projet interdit la navigation en JavaScript.</em> TRUE-WITNESS-OK' }, { reason: ' ' }],
+      issues: [{ message: 'Caractères Unicode invisibles détectés' }, { message: 'Caractères Unicode invisibles détectés' }],
+      errors: [],
+    };
+    await ids.get('work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, [
+      'Le prompt a été refusé à l’audit.',
+      '• La conformité du texte aux règles n’a pas pu être établie.',
+      '• <em>Le projet interdit la navigation en JavaScript.</em>',
+      '• Caractères Unicode invisibles détectés',
+    ].join('\n'));
+  });
+
+  await t.test('un refus technique à la confirmation est distingué d’un refus pour non-conformité', async () => {
+    refus = null;
+    fenetreFermee = false;
+    ids.get('preview-mode').checked = true;
+    await ids.get('preview-mode').trigger('change');
+    await ids.get('work').trigger('click');
+    refus = {
+      decision: 'rejected',
+      message: 'Contribution refusée par TRUE : rien n’a été écrit sur GitHub.',
+      blockers: ['review-unavailable', 'no-review'],
+      reviews: [],
+      issues: [],
+      errors: [{ kind: 'text-moderation', message: 'OpenRouter 503' }],
+    };
+    await findById(ids.get('preview-zone'), 'confirm-work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, 'Le service d’audit n’a pas fourni de réponse exploitable. Rien n’a été écrit.');
+    assert.equal(fenetreFermee, false);
+  });
+
+  await t.test('un refus sans détails conserve le message fourni', async () => {
+    refus = { decision: 'rejected', message: 'La vérification a échoué.' };
+    await ids.get('work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, refus.message);
+  });
 });

@@ -412,7 +412,35 @@ test('api/work arrête avant génération si le prompt est refusé face à true.
   assert.equal(res.value.step, 'prompt-audit');
   assert.equal(res.value.decision, 'rejected');
   assert.equal(res.value.directivesSource, 'true.md');
+  assert.deepEqual(res.value.issues, []);
+  assert.deepEqual(res.value.errors, []);
   assert.ok(appels.every((url) => !url.includes('/pulls') && !url.includes('/git/refs')));
+});
+
+test('api/work renvoie les problèmes détectés et des erreurs d’audit sans détails privés', async (t) => {
+  const cleFictive = 'cle-fictive-a-ne-pas-exposer';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://api.github.com/repos/trigorstudio/publictest_true/contents/true.md') {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ type: 'file', sha: 'd'.repeat(40), content: TRUE_MD_TEST }) };
+    }
+    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+    throw new Error(`Détail du service : ${options.headers.authorization}`);
+  });
+  const res = mockResponse();
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': cleFictive },
+    body: { projectId: 'publictest_true', intention: 'Ajoute des étoiles\u200B', preview: true },
+  }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.value.step, 'prompt-audit');
+  assert.equal(res.value.decision, 'rejected');
+  assert.ok(res.value.issues.some((issue) => issue.code === 'invisible-unicode'));
+  assert.deepEqual(res.value.blockers, ['review-unavailable', 'no-review']);
+  assert.deepEqual(res.value.errors, ['text-moderation', 'chunk-review'].map((kind) => ({
+    kind, message: 'Le service d’audit n’a pas fourni de réponse exploitable.',
+  })));
+  assert.equal(JSON.stringify(res.value).includes(cleFictive), false);
 });
 
 test('api/work en mode preview audite avec true.md et renvoie la contribution sans écrire sur GitHub', async (t) => {

@@ -27,6 +27,13 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
+function erreursAuditPubliques(erreurs) {
+  return erreurs.map(({ kind }) => ({
+    kind: kind === 'text-moderation' ? 'text-moderation' : 'chunk-review',
+    message: 'Le service d’audit n’a pas fourni de réponse exploitable.',
+  }));
+}
+
 // Nom de fichier lisible : minuscules, accents retirés, tirets.
 function slugifie(texte) {
   return String(texte || '')
@@ -192,7 +199,9 @@ export default async function handler(req, res) {
           lane: auditPrompt.lane,
           cost: auditPrompt.cost,
           blockers: auditPrompt.blockers,
+          issues: auditPrompt.issues,
           reviews: (auditPrompt.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
+          errors: erreursAuditPubliques(auditPrompt.errors),
           directivesSource: directives.source,
           message: 'Le prompt a été refusé à l’audit (règles TRUE ou directives true.md du projet) : rien n’a été écrit, rien n’a été créé.',
         });
@@ -325,7 +334,7 @@ export default async function handler(req, res) {
         blockers: verdict.blockers,
         issues: verdict.issues,
         reviews: (verdict.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
-        errors: verdict.errors,
+        errors: erreursAuditPubliques(verdict.errors),
         directivesSource: directives.source,
         message: 'Contribution refusée par TRUE : rien n’a été écrit sur GitHub.',
       });
