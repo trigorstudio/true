@@ -478,12 +478,70 @@
     workButton.textContent = apercuAvant ? 'Voir l’aperçu' : 'Work';
   }
 
-  function documentApercu(html, css) {
-    const cssPropre = String(css || '').replace(/<\/style/gi, '<\\/style');
+  function scopedCss(css, prefixe) {
+    const source = String(css || '').replace(/\/\*[\s\S]*?\*\//g, '');
+    let sortie = '';
+    let i = 0;
+    while (i < source.length) {
+      const ouvrante = source.indexOf('{', i);
+      const at = source.indexOf('@', i);
+      if (ouvrante === -1) { sortie += source.slice(i); break; }
+      if (at !== -1 && at < ouvrante) {
+        const nom = (/^@[\w-]+/.exec(source.slice(at)) || [''])[0];
+        let profondeur = 0;
+        let j = ouvrante;
+        for (; j < source.length; j += 1) {
+          if (source[j] === '{') profondeur += 1;
+          else if (source[j] === '}') { profondeur -= 1; if (profondeur === 0) break; }
+        }
+        if (nom === '@media' || nom === '@supports') {
+          sortie += `${nom} ${source.slice(at + nom.length, ouvrante).trim()} {${scopedCss(source.slice(ouvrante + 1, j), prefixe)}}`;
+        } else {
+          sortie += source.slice(at, j + 1);
+        }
+        i = j + 1;
+        continue;
+      }
+      const selecteurs = source.slice(i, ouvrante).trim();
+      const fermante = source.indexOf('}', ouvrante);
+      if (fermante === -1) { sortie += source.slice(i); break; }
+      const corps = source.slice(ouvrante + 1, fermante);
+      const liste = selecteurs.split(',').map((s) => {
+        const propre = s.trim();
+        if (!propre) return '';
+        if (/^(html|body|:root)$/i.test(propre)) return prefixe;
+        return `${prefixe} ${propre}`;
+      }).filter(Boolean).join(', ');
+      sortie += `${liste} {${corps}}`;
+      i = fermante + 1;
+    }
+    return sortie;
+  }
+
+  function documentApercu(html, css, scene = []) {
+    const blocsCss = [];
+    const blocsHtml = [];
+    const existants = Array.isArray(scene) ? scene : [];
+    existants.forEach((item, idx) => {
+      const classe = `contrib-scene-${idx}`;
+      if (item?.css) {
+        blocsCss.push(`<style>${scopedCss(item.css, `.${classe}`).replace(/<\/style/gi, '<\\/style')}</style>`);
+      }
+      if (item?.html) {
+        blocsHtml.push(`<div class="contrib ${classe}">${item.html}</div>`);
+      }
+    });
+    const cssNouvelle = scopedCss(css || '', '.contrib-nouvelle').replace(/<\/style/gi, '<\\/style');
+    blocsCss.push(`<style>${cssNouvelle}</style>`);
+    blocsHtml.push(`<div class="contrib contrib-nouvelle">${html || ''}</div>`);
+
     return '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
       + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:;">'
-      + '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;position:relative;}</style>'
-      + `<style>${cssPropre}</style></head><body>${html || ''}</body></html>`;
+      + '<style>*{box-sizing:border-box}html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;color:#e8eef4;font-family:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace}'
+      + '#scène{position:relative;width:100%;height:100%;overflow:hidden}'
+      + '#contributions{position:absolute;inset:0}</style>'
+      + blocsCss.join('')
+      + `</head><body><main id="scène"><div id="contributions">${blocsHtml.join('')}</div></main></body></html>`;
   }
 
   function traiterPublication(response, result) {
@@ -527,15 +585,16 @@
     entete.append(titre, meta);
 
     let visuel;
-    if (fichierHtml && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    if (fichierHtml) {
+      const stage = document.createElement('div');
+      stage.className = 'preview-stage';
       const iframe = document.createElement('iframe');
       iframe.className = 'preview-frame';
       iframe.title = 'Aperçu de la contribution';
       iframe.setAttribute('sandbox', '');
-      const blob = new Blob([documentApercu(fichierHtml.content, fichierCss?.content || '')], { type: 'text/html' });
-      apercuUrl = URL.createObjectURL(blob);
-      iframe.src = apercuUrl;
-      visuel = iframe;
+      iframe.srcdoc = documentApercu(fichierHtml.content, fichierCss?.content || '', result.scene);
+      stage.append(iframe);
+      visuel = stage;
     } else {
       const pre = document.createElement('pre');
       pre.className = 'preview-code';

@@ -6,7 +6,7 @@ const API = 'https://api.github.com';
 
 function entetes(token) {
   return {
-    authorization: `Bearer ${token}`,
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
     accept: 'application/vnd.github+json',
     'x-github-api-version': '2022-11-28',
     'user-agent': 'true-protocol',
@@ -66,8 +66,9 @@ export async function lireContributionsActives({
   fetchImpl = fetch,
   limite = 12,
   budgetCode = 8000,
+  garderComplet = false,
 } = {}) {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '') || !token) return [];
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '')) return [];
   try {
     const reponse = await fetchImpl(`${API}/repos/${repo}/contents/contributions`, {
       method: 'GET',
@@ -142,6 +143,8 @@ export async function lireContributionsActives({
         c._aHtml ? lireTexteGithub({ repo, chemin: `contributions/${c.slug}.html`, token, fetchImpl }) : Promise.resolve(''),
         c._aCss ? lireTexteGithub({ repo, chemin: `contributions/${c.slug}.css`, token, fetchImpl }) : Promise.resolve(''),
       ]);
+      const htmlPropre = (html || '').trim();
+      const cssPropre = (css || '').trim();
       return {
         slug: c.slug,
         name: c.name,
@@ -150,8 +153,9 @@ export async function lireContributionsActives({
         createdAt: c.createdAt,
         buildsOn: c.buildsOn,
         supersedes: c.supersedes,
-        html: (html || '').trim(),
-        css: (css || '').trim(),
+        html: htmlPropre,
+        css: cssPropre,
+        ...(garderComplet ? { htmlComplet: htmlPropre, cssComplet: cssPropre } : {}),
       };
     }));
 

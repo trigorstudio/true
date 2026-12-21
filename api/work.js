@@ -110,6 +110,7 @@ export default async function handler(req, res) {
 
   let contribution = demande.contribution;
   let cellule = null;
+  let sceneApercu = [];
 
   if (!contribution && (!demande.intention || (projet.mode !== 'fragment' && projet.mode !== 'cell'))) {
     return send(res, 400, {
@@ -219,7 +220,11 @@ export default async function handler(req, res) {
           jetonLecture = null;
         }
       }
-      const existants = await lireContributionsActives({ repo: projet.repo, token: jetonLecture });
+      const existants = await lireContributionsActives({
+        repo: projet.repo,
+        token: jetonLecture,
+        garderComplet: estApercu,
+      });
       let fragment;
       try {
         fragment = await genereFragment({ intention: demande.intention, cle, contexte, existants, directives });
@@ -228,6 +233,17 @@ export default async function handler(req, res) {
           error: 'generation-failed',
           message: `Impossible de construire la contribution : ${error.message}`,
         });
+      }
+      if (estApercu) {
+        const remplaces = new Set(Array.isArray(fragment.supersedes) ? fragment.supersedes : []);
+        sceneApercu = existants
+          .filter((item) => !remplaces.has(item.slug))
+          .map((item) => ({
+            slug: item.slug,
+            name: item.name,
+            html: item.htmlComplet ?? item.html ?? '',
+            css: item.cssComplet ?? item.css ?? '',
+          }));
       }
       const suffixe = Math.random().toString(16).slice(2, 6);
       const baseFinale = `contributions/${slugifie(fragment.name) || 'contribution'}-${suffixe}`;
@@ -347,6 +363,7 @@ export default async function handler(req, res) {
         lane: verdict.lane,
         cost: verdict.cost,
         contribution,
+        scene: sceneApercu,
         cellule,
         directivesSource: directives.source,
         message: 'Aperçu prêt : vérifiez le rendu puis confirmez ou annulez l’ajout.',
