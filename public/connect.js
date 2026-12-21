@@ -27,7 +27,9 @@
         const projet = this.getAttribute('project');
         const repo = this.getAttribute('repo');
         const contexte = this.getAttribute('context');
-        if (projet) params.set('project', projet);
+        const demo = this.hasAttribute('demo');
+        if (demo) params.set('demo', '1');
+        else if (projet) params.set('project', projet);
         else if (repo) params.set('repo', repo);
         if (contexte) params.set('ctx', contexte);
         window.open(`${scriptOrigin}/connect.html?${params}`, 'true-connect', 'width=500,height=460');

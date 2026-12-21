@@ -6,6 +6,7 @@
   <title>TRUE protocol — Transparent Review, User Evaluation</title>
   <link rel="stylesheet" href="/style.css">
   <script async src="/connect.js"></script>
+  <script defer src="/true-configurator.js"></script>
 </head>
 <body>
 <main class="hero">
@@ -18,7 +19,10 @@
 
   <section class="integration-preview" aria-label="Intégration du widget TRUE">
     <div class="arrow-note"><span aria-hidden="true">↘</span> Ajoutez ce widget à votre projet</div>
-    <true-connect repo="https://github.com/trigorstudio/publictest_true"></true-connect>
+    <div class="widget-actions">
+      <true-connect demo="true"></true-connect>
+      <button class="configure-true-button" id="open-true-config" type="button">Configurer votre true.md</button>
+    </div>
 
     <h3>Code à copier-coller</h3>
     <pre><code id="snippet">&lt;script async src="https://true-lemon.vercel.app/connect.js"&gt;&lt;/script&gt;
@@ -86,6 +90,81 @@
     <article><h2>Escalade</h2><p>Hors règles, la méta-review est payée par la clé du contributeur. En cas de doute : refus.</p></article>
   </section>
 </main>
+
+<dialog class="true-config-modal" id="true-config-modal" aria-labelledby="cfg-modal-title">
+  <div class="cfg-shell">
+    <div class="cfg-head">
+      <h2 id="cfg-modal-title">Configurer votre <code>true.md</code></h2>
+      <button class="cfg-close" id="close-true-config" type="button" aria-label="Fermer">Fermer</button>
+    </div>
+    <div class="cfg-grid">
+      <div class="cfg-form">
+        <label class="cfg-field">
+          <span>Nom du projet</span>
+          <input id="cfg-title" type="text" placeholder="Ex. Mon super projet">
+        </label>
+        <label class="cfg-field">
+          <span>Nature du projet</span>
+          <textarea id="cfg-nature" rows="2" placeholder="Ex. Un site collaboratif de ressources gratuites…"></textarea>
+        </label>
+        <div class="cfg-row">
+          <label class="cfg-field">
+            <span>Classification PEGI</span>
+            <select id="cfg-pegi">
+              <option value="3">PEGI 3 (tout public)</option>
+              <option value="7" selected>PEGI 7</option>
+              <option value="12">PEGI 12</option>
+              <option value="16">PEGI 16</option>
+              <option value="18">PEGI 18</option>
+            </select>
+          </label>
+          <label class="cfg-field">
+            <span>Permissivité</span>
+            <select id="cfg-permissivite">
+              <option value="Strict" selected>Strict (doute = refus)</option>
+              <option value="Modéré">Modéré (créatif toléré)</option>
+              <option value="YOLO">YOLO (accueillant, règles obligatoires gardées)</option>
+            </select>
+          </label>
+        </div>
+        <label class="cfg-toggle">
+          <input id="cfg-automerge" type="checkbox">
+          <span><strong>Fusion automatique : oui</strong> — fusionner seul quand tout est vert (sinon ouvre une PR à valider)</span>
+        </label>
+
+        <fieldset class="cfg-fieldset">
+          <legend>Drapeaux de contenu autorisés (cochez pour autoriser)</legend>
+          <div class="cfg-flags" id="cfg-flags"></div>
+        </fieldset>
+
+        <label class="cfg-field">
+          <span>Directives principales (une règle par ligne)</span>
+          <textarea id="cfg-primordiales" rows="3" placeholder="Ex. Tout ajout doit enrichir le projet sans supprimer l’existant."></textarea>
+        </label>
+        <label class="cfg-field">
+          <span>Directives secondaires (une règle par ligne)</span>
+          <textarea id="cfg-secondaires" rows="2" placeholder="Ex. Privilégier des ajouts légers et lisibles."></textarea>
+        </label>
+        <label class="cfg-field">
+          <span>Interdictions (une règle par ligne)</span>
+          <textarea id="cfg-interdictions" rows="2" placeholder="Ex. Aucune publicité ni lien externe."></textarea>
+        </label>
+      </div>
+
+      <div class="cfg-preview">
+        <div class="cfg-preview-head">
+          <strong>Aperçu de votre <code>true.md</code></strong>
+          <div class="cfg-preview-actions">
+            <button class="copy-button" id="cfg-copy" type="button">Copier true.md</button>
+            <button class="copy-button" id="cfg-download" type="button">Télécharger true.md</button>
+          </div>
+        </div>
+        <pre><code id="cfg-output"></code></pre>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <script>
 document.querySelectorAll('[data-copy-target]').forEach((button) => {
   button.addEventListener('click', async () => {
