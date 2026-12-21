@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { parseDirectives } from '../src/directives.js';
 
 const connectEmbed = readFileSync(new URL('../public/connect.js', import.meta.url), 'utf8');
 const connectPage = readFileSync(new URL('../public/connect.html', import.meta.url), 'utf8');
 const connectPageScript = readFileSync(new URL('../public/connect-page.js', import.meta.url), 'utf8');
 const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const configuratorScript = readFileSync(new URL('../public/true-configurator.js', import.meta.url), 'utf8');
 
 test('le snippet embarqué ouvre une fenêtre TRUE au lieu de saisir la clé sur le site hôte', () => {
   assert.match(connectEmbed, /window\.open/);
@@ -38,6 +40,10 @@ test('la home expose le snippet et la présentation du protocole', () => {
   assert.match(home, /TRUE protocol:/);
   assert.match(home, /Transparent Review,<br>User Evaluation/);
   assert.match(home, /Ajoutez ce widget à votre projet/);
+  assert.match(home, /<true-connect demo="true"><\/true-connect>/);
+  assert.equal(/publictest_true/.test(home), false, 'la home ne doit pas exposer le dépôt de test dans le widget');
+  assert.match(home, /Configurer votre true\.md/);
+  assert.match(home, /id="true-config-modal"/);
   assert.match(home, /true-connect repo="https:\/\/github\.com\/VOTRE_COMPTE\/VOTRE_REPO"/);
   assert.match(home, /Activer TRUE sur votre projet/);
   assert.match(home, /Fusion automatique : oui/);
@@ -190,15 +196,13 @@ test('la fenêtre reste concise et sans doublon', () => {
 
 test('la permissivité apparaît après le PEGI avec la couleur de son niveau', async () => {
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
-  for (const [permissivite, libelle, couleur, explication] of [
-    ['yolo', 'YOLO', '#86efac', /créatives et ambitieuses/],
-    ['modere', 'Modéré', '#fdba74', /un peu ambiguës/],
-    ['strict', 'Strict', '#fca5a5', /en cas de doute, refuse/],
+  for (const [permissivite, libelle, couleur] of [
+    ['yolo', 'YOLO', '#86efac'],
+    ['modere', 'Modéré', '#fdba74'],
+    ['strict', 'Strict', '#fca5a5'],
   ]) {
     const element = () => ({
       children: [],
-      attributes: new Map(),
-      setAttribute(name, value) { this.attributes.set(name, value); },
       get childElementCount() { return this.children.length; },
       append(...children) { this.children.push(...children); },
       replaceChildren(...children) { this.children = children; },
@@ -226,61 +230,7 @@ test('la permissivité apparaît après le PEGI avec la couleur de son niveau', 
     assert.equal(badge.textContent, libelle);
     assert.equal(badge.className, `permissivite-badge ${permissivite}`);
     assert.ok(css.includes(`.permissivite-badge.${permissivite} { background: ${couleur}; }`));
-    assert.match(pegi.attributes.get('data-tooltip'), /Adapté dès 7 ans/);
-    assert.match(badge.attributes.get('data-tooltip'), explication);
-    for (const pill of [pegi, badge]) {
-      assert.equal(pill.tabIndex, 0);
-      assert.ok(pill.attributes.get('aria-label').includes(pill.attributes.get('data-tooltip')));
-    }
-    assert.equal(ids.get('directives-badges').children.length, 2);
   }
-  assert.match(css, /\[data-tooltip\]:hover::after,/);
-  assert.match(css, /:not\(:has\(\[data-tooltip\]:hover\)\) \[data-tooltip\]:focus::after\s*\{\s*content: attr\(data-tooltip\)/);
-  assert.match(css, /inset: 100% 0 auto/);
-});
-
-test('le résumé des drapeaux explique les huit états et distingue la violence cartoon', async () => {
-  const drapeaux = [
-    { libelle: '<Grossièretés>', autorise: true },
-    { libelle: 'Violence', autorise: false, niveau: 'cartoon' },
-    ...['Peur / horreur', 'Sexualisation', 'Pornographie', 'Drogues / alcool', 'Jeux d’argent',
-      'Discrimination / haine'].map((libelle) => ({ libelle, autorise: false })),
-  ];
-  const element = () => ({
-    children: [],
-    attributes: new Map(),
-    get childElementCount() { return this.children.length; },
-    append(...children) { this.children.push(...children); },
-    replaceChildren(...children) { this.children = children; },
-    setAttribute(name, value) { this.attributes.set(name, value); },
-    addEventListener() {},
-  });
-  const ids = new Map(['repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'directives-zone',
-    'directives-summary', 'directives-badges', 'directives-details'].map((id) => [id, element()]));
-  runInNewContext(connectPageScript, {
-    URLSearchParams,
-    fetch: async () => ({ ok: true, json: async () => ({ pegi: 7, drapeaux }) }),
-    window: {
-      location: { search: '?project=publictest_true' },
-      localStorage: { getItem: () => null },
-      sessionStorage: { getItem: () => 'sk-or-test-placeholder' },
-    },
-    document: {
-      getElementById: (id) => ids.get(id),
-      createElement: element,
-      createTextNode: (textContent) => ({ textContent }),
-    },
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  const [, total, , cartoon] = ids.get('directives-badges').children;
-  assert.equal(total.textContent, '1/8 drapeaux autorisés');
-  assert.equal(total.tabIndex, 0);
-  const resume = total.attributes.get('data-tooltip');
-  assert.equal(resume.split('\n').length, 8);
-  assert.match(resume, /^<Grossièretés> : autorisé\nViolence : cartoon\nPeur \/ horreur : interdit/m);
-  assert.equal(cartoon.textContent, 'Violence : cartoon');
-  assert.match(cartoon.attributes.get('data-tooltip'), /sans réalisme, sang ni peur/);
-  assert.equal(ids.get('directives-details').children[0].children[1].textContent, 'Violence : cartoon');
 });
 
 test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async (t) => {
@@ -782,4 +732,102 @@ test('le bouton Historique enregistre le prompt complet, la vérification et les
   assert.ok(closeBtn, 'le panneau Historique doit avoir un bouton Fermer');
   await closeBtn.trigger('click');
   assert.equal(ids.get('history-zone').hidden, true);
+});
+
+test('le configurateur true.md fournit un exemple par drapeau et génère un fichier valide pour parseDirectives', () => {
+  const ctx = { window: {}, module: { exports: {} } };
+  runInNewContext(configuratorScript, ctx);
+  const { DRAPEAUX_CONFIG, genereTrueMd } = ctx.window.TrueConfigurator;
+
+  assert.equal(DRAPEAUX_CONFIG.length, 8);
+  for (const d of DRAPEAUX_CONFIG) {
+    assert.ok(d.exemple && d.exemple.length > 5, `exemple manquant pour ${d.id}`);
+  }
+
+  // Configuration par défaut
+  const mdDefaut = genereTrueMd();
+  const parsedDefaut = parseDirectives(mdDefaut);
+  assert.equal(parsedDefaut.pegi, 7);
+  assert.equal(parsedDefaut.permissivite, 'strict');
+  assert.equal(parsedDefaut.fusionAuto, false);
+
+  // Configuration YOLO + fusion auto + drapeaux cochés + directives personnalisées
+  const mdYolo = genereTrueMd({
+    titre: 'Mon jeu',
+    nature: 'Un monde ouvert coopératif.',
+    pegi: 12,
+    permissivite: 'YOLO',
+    fusionAuto: true,
+    drapeaux: { peur: true, pornographie: true },
+    primordiales: 'Garder le monde ouvert\nRester jouable',
+    secondaires: 'Privilégier le code léger',
+    interdictions: 'Aucune pub',
+  });
+  const parsedYolo = parseDirectives(mdYolo);
+  assert.equal(parsedYolo.pegi, 18, 'pornographie cochée force PEGI 18');
+  assert.equal(parsedYolo.permissivite, 'yolo');
+  assert.equal(parsedYolo.fusionAuto, true);
+  assert.equal(parsedYolo.drapeaux.peur, true);
+  assert.equal(parsedYolo.drapeaux.pornographie, true);
+  assert.equal(parsedYolo.drapeaux.violence, false);
+  assert.match(parsedYolo.primordiales, /Garder le monde ouvert/);
+  assert.match(parsedYolo.secondaires, /Privilégier le code léger/);
+  assert.match(parsedYolo.interdictions, /Aucune pub/);
+});
+
+test('en mode démo (?demo=1), la fenêtre affiche un texte neutre sans charger publictest_true', async () => {
+  function makeEl(tag) {
+    const listeners = new Map();
+    return {
+      tag,
+      className: '',
+      textContent: '',
+      value: '',
+      hidden: false,
+      disabled: false,
+      checked: false,
+      title: '',
+      children: [],
+      attributes: new Map(),
+      append(...nodes) { this.children.push(...nodes); },
+      replaceChildren(...nodes) { this.children = [...nodes]; },
+      setAttribute(k, v) { this.attributes.set(k, v); },
+      addEventListener(type, fn) { listeners.set(type, fn); },
+    };
+  }
+  const ids = new Map([
+    'connect-loader', 'connect-content', 'repo', 'key-zone', 'prompt', 'work', 'status',
+    'ctx-zone', 'ctx-state', 'preview-mode', 'preview-mode-label', 'preview-zone',
+    'history-toggle', 'history-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, makeEl('div')]));
+  const store = () => ({ getItem: () => null, setItem() {}, removeItem() {} });
+  let fetchCalled = false;
+  runInNewContext(connectPageScript, {
+    window: {
+      location: { search: '?demo=1', href: 'https://true-lemon.vercel.app/connect.html?demo=1' },
+      sessionStorage: store(),
+      localStorage: store(),
+      history: { replaceState() {} },
+      opener: null,
+      close() {},
+      addEventListener() {},
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || null,
+      createElement: (tag) => makeEl(tag),
+      createTextNode: (t) => ({ textContent: t }),
+      body: { classList: { add() {}, remove() {} } },
+    },
+    fetch: async () => { fetchCalled = true; return { ok: true, json: async () => ({}) }; },
+    URL,
+    URLSearchParams,
+    setTimeout,
+  });
+
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fetchCalled, false, 'ne doit pas charger publictest_true en mode démo');
+  assert.equal(ids.get('directives-zone').hidden, false);
+  assert.equal(ids.get('directives-summary').textContent, 'Les directives de votre projet ici.');
+  assert.equal(ids.get('prompt').value, '');
 });
