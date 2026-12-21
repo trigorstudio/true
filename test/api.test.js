@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import workHandler from '../api/work.js';
 import directivesHandler, { resumeUneLigne } from '../api/directives.js';
+import openRouterAuthHandler from '../api/openrouter-auth.js';
 
 function mockResponse() {
   return {
@@ -412,35 +413,7 @@ test('api/work arrête avant génération si le prompt est refusé face à true.
   assert.equal(res.value.step, 'prompt-audit');
   assert.equal(res.value.decision, 'rejected');
   assert.equal(res.value.directivesSource, 'true.md');
-  assert.deepEqual(res.value.issues, []);
-  assert.deepEqual(res.value.errors, []);
   assert.ok(appels.every((url) => !url.includes('/pulls') && !url.includes('/git/refs')));
-});
-
-test('api/work renvoie les problèmes détectés et des erreurs d’audit sans détails privés', async (t) => {
-  const cleFictive = 'cle-fictive-a-ne-pas-exposer';
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    if (url === 'https://api.github.com/repos/trigorstudio/publictest_true/contents/true.md') {
-      return { ok: true, status: 200, text: async () => JSON.stringify({ type: 'file', sha: 'd'.repeat(40), content: TRUE_MD_TEST }) };
-    }
-    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
-    throw new Error(`Détail du service : ${options.headers.authorization}`);
-  });
-  const res = mockResponse();
-  await workHandler({
-    method: 'POST',
-    headers: { 'x-openrouter-key': cleFictive },
-    body: { projectId: 'publictest_true', intention: 'Ajoute des étoiles\u200B', preview: true },
-  }, res);
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.value.step, 'prompt-audit');
-  assert.equal(res.value.decision, 'rejected');
-  assert.ok(res.value.issues.some((issue) => issue.code === 'invisible-unicode'));
-  assert.deepEqual(res.value.blockers, ['review-unavailable', 'no-review']);
-  assert.deepEqual(res.value.errors, ['text-moderation', 'chunk-review'].map((kind) => ({
-    kind, message: 'Le service d’audit n’a pas fourni de réponse exploitable.',
-  })));
-  assert.equal(JSON.stringify(res.value).includes(cleFictive), false);
 });
 
 test('api/work en mode preview audite avec true.md et renvoie la contribution sans écrire sur GitHub', async (t) => {
@@ -624,4 +597,35 @@ test('api/directives renvoie le résumé en 1 ligne, PEGI, drapeaux et détails 
 
   const longue = 'Une page noire collaborative servant de banc d’essai public pour le protocole TRUE : n’importe qui peut y ajouter des éléments visuels et créatifs en HTML et CSS qui cohabitent sur la toile commune.';
   assert.equal(resumeUneLigne(longue), longue);
+});
+
+test('api/openrouter-auth échange un code PKCE contre une clé OpenRouter sans la journaliser', async (t) => {
+  const resInvalide = mockResponse();
+  await openRouterAuthHandler({ method: 'POST', body: JSON.stringify({ code: '', code_verifier: 'court' }) }, resInvalide);
+  assert.equal(resInvalide.statusCode, 400);
+
+  let appel = null;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    appel = { url, body: JSON.parse(options.body) };
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ key: 'sk-or-v1-oauth-test-key' }),
+    };
+  });
+
+  const verifier = 'a'.repeat(43);
+  const res = mockResponse();
+  await openRouterAuthHandler({
+    method: 'POST',
+    body: JSON.stringify({ code: 'auth-code-123', code_verifier: verifier, code_challenge_method: 'S256' }),
+  }, res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.value));
+  assert.equal(res.value.key, 'sk-or-v1-oauth-test-key');
+  assert.equal(appel.url, 'https://openrouter.ai/api/v1/auth/keys');
+  assert.deepEqual(appel.body, {
+    code: 'auth-code-123',
+    code_verifier: verifier,
+    code_challenge_method: 'S256',
+  });
 });

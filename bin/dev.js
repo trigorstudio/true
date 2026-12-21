@@ -5,6 +5,7 @@ import { extname, join, normalize } from 'node:path';
 import handler from '../api/review.js';
 import workHandler from '../api/work.js';
 import directivesHandler from '../api/directives.js';
+import openRouterAuthHandler from '../api/openrouter-auth.js';
 
 const root = new URL('../public', import.meta.url).pathname;
 const port = Number(process.env.PORT || 4173);
@@ -19,9 +20,11 @@ function bodyAdapter(req) {
 }
 
 createServer(async (req, res) => {
-  if ((req.url === '/api/review' || req.url === '/api/work') && (req.method === 'POST' || req.method === 'OPTIONS')) {
+  if ((req.url === '/api/review' || req.url === '/api/work' || req.url === '/api/openrouter-auth') && (req.method === 'POST' || req.method === 'OPTIONS')) {
     req.body = await bodyAdapter(req);
-    return (req.url === '/api/work' ? workHandler : handler)(req, res);
+    if (req.url === '/api/work') return workHandler(req, res);
+    if (req.url === '/api/openrouter-auth') return openRouterAuthHandler(req, res);
+    return handler(req, res);
   }
   if (req.url?.startsWith('/api/directives') && (req.method === 'GET' || req.method === 'OPTIONS')) {
     return directivesHandler(req, res);
