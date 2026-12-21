@@ -453,13 +453,16 @@ export default async function handler(req, res) {
       });
     }
 
+    const fusionAutorisee = typeof directives.fusionAuto === 'boolean'
+      ? directives.fusionAuto
+      : projet.publication === 'merge-green';
     const resultat = await ouvreEtFusionne({
       repo: projet.repo,
       contribution,
       verdict,
       token: jeton,
       cheminPermis,
-      fusionAuto: projet.publication === 'merge-green' && process.env.TRUE_AUTO_MERGE !== 'non',
+      fusionAuto: fusionAutorisee && process.env.TRUE_AUTO_MERGE !== 'non',
     });
 
     return send(res, 200, {

@@ -83,6 +83,20 @@ a { color: #9ecbff; }
   overflow-x: auto;
 }
 .pipeline-caption { margin: 0 0 .9rem; font-size: .9rem; }
+.owner-setup {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid #26334b;
+}
+.setup-steps {
+  margin: .5rem 0 0;
+  padding-left: 1.25rem;
+  color: #cbd7ea;
+  line-height: 1.55;
+  display: grid;
+  gap: .55rem;
+}
+.setup-steps a { color: #79ffe1; }
 nav { display: flex; gap: 1rem; align-items: center; margin: 2rem 0 3rem; }
 
 .integration-preview, .how-it-works {

@@ -98,6 +98,21 @@ function trouveDrapeau(cleNormalisee) {
   return null;
 }
 
+function parseFusionAuto(lignes) {
+  for (const ligne of lignes) {
+    const propre = ligne.replace(/^\s*[-*•]\s*/, '').replace(/\*\*/g, '').trim();
+    if (!propre) continue;
+    const sep = propre.indexOf(':');
+    if (sep === -1) continue;
+    const cle = normaliseTexte(propre.slice(0, sep));
+    if (['fusion automatique', 'fusion auto', 'auto merge', 'automerge'].includes(cle)) {
+      const bool = parseBooleen(propre.slice(sep + 1).trim());
+      if (bool !== null) return bool;
+    }
+  }
+  return null;
+}
+
 function parseClassification(lignes) {
   let pegi = null;
   let permissivite = 'strict';
@@ -191,6 +206,7 @@ export function parseDirectives(markdown) {
 
   const lignesClassification = sections.classification.length ? sections.classification : lignes;
   const { pegi, permissivite, drapeaux } = parseClassification(lignesClassification);
+  const fusionAuto = parseFusionAuto(lignes);
 
   const manquants = [];
   if (pegi === null) {
@@ -229,6 +245,7 @@ export function parseDirectives(markdown) {
     nature,
     pegi,
     permissivite,
+    fusionAuto,
     drapeaux,
     primordiales,
     secondaires,

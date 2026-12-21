@@ -310,3 +310,14 @@ test('consigneFragment et genereFragment incluent la règle universelle du bouto
   assert.match(systemeEnvoye, /PEGI 7/);
   assert.match(systemeEnvoye, /Priorités secondaires/);
 });
+
+test('parseDirectives reconnaît l’option Fusion automatique : oui / non / absente', () => {
+  const sans = parseDirectives(EXEMPLE_ASSET_BOOK);
+  assert.equal(sans.fusionAuto, null);
+
+  const oui = parseDirectives(`${EXEMPLE_ASSET_BOOK}\n- **Fusion automatique** : oui\n`);
+  assert.equal(oui.fusionAuto, true);
+
+  const non = parseDirectives(`${EXEMPLE_ASSET_BOOK}\n- Auto-merge : non\n`);
+  assert.equal(non.fusionAuto, false);
+});

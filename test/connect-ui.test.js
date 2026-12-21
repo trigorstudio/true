@@ -39,6 +39,9 @@ test('la home expose le snippet et la présentation du protocole', () => {
   assert.match(home, /Transparent Review,<br>User Evaluation/);
   assert.match(home, /Ajoutez ce widget à votre projet/);
   assert.match(home, /true-connect repo="https:\/\/github\.com\/VOTRE_COMPTE\/VOTRE_REPO"/);
+  assert.match(home, /Activer TRUE sur votre projet/);
+  assert.match(home, /Fusion automatique : oui/);
+  assert.match(home, /Autorisez l’application GitHub TRUE sur votre dépôt/);
   assert.match(home, /github-icon/);
   assert.equal(/Essayer la démo/.test(home), false);
   assert.equal(/Preview intégration/.test(home), false);
