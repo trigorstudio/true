@@ -187,3 +187,109 @@ for (const fusion of ['oui', 'non']) {
       ['contributions/fragment.html', 'contributions/fragment.css', 'contributions/fragment.json']);
   });
 }
+
+test('api/work charge la scène existante pour la synergie et enregistre buildsOn/supersedes', async (t) => {
+  configureJeton(t, 'oui');
+  const shaBase = 'b'.repeat(40);
+  let shaTete = shaBase;
+  const ecrits = new Map();
+  let promptGeneration = '';
+  const depot = 'https://api.github.com/repos/trigorstudio/publictest_true';
+  const encode = (texte) => Buffer.from(texte, 'utf8').toString('base64');
+  const sceneExistante = new Map([
+    ['contributions/masquees.json', JSON.stringify(['crabe'])],
+    ['contributions/etoiles-v2.json', JSON.stringify({ name: 'ciel-etoile', note: 'fond étoilé', scope: 'world', createdAt: '2026-12-19T20:00:00Z' })],
+    ['contributions/etoiles-v2.html', '<div class="ciel"></div>'],
+    ['contributions/etoiles-v2.css', '.ciel{position:absolute;inset:0}'],
+    ['contributions/chat-cosmonaute-6e50.json', JSON.stringify({ name: 'chat-cosmonaute', note: 'un chat cosmonaute qui flotte', scope: 'world', createdAt: '2026-12-19T20:50:00Z' })],
+    ['contributions/chat-cosmonaute-6e50.html', '<div class="cat"><div class="helmet"></div></div>'],
+    ['contributions/chat-cosmonaute-6e50.css', '.cat{width:130px}.helmet{border-radius:50%}'],
+  ]);
+
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    const corps = options.body ? JSON.parse(options.body) : {};
+    if (url.startsWith('https://openrouter.ai/')) {
+      if (url.endsWith('/decisions')) {
+        return { ok: true, json: async () => ({ answers: { approve: { type: 'noul', noul: 0.96 } } }) };
+      }
+      if (corps.max_tokens === 4000) {
+        promptGeneration = corps.messages[1].content;
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  name: 'chat cosmonaute et souris cosmique',
+                  html: '<div class="chase"><div class="helmet"></div><div class="mouse"></div></div>',
+                  css: '.chase{position:absolute;inset:0;background:transparent;pointer-events:none}',
+                  buildsOn: ['etoiles-v2', 'chat-cosmonaute-6e50'],
+                  supersedes: ['chat-cosmonaute-6e50'],
+                }),
+              },
+            }],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: JSON.stringify({ decision: 'approve', risks: [], reason: 'TRUE-WITNESS-OK' }) } }] }),
+      };
+    }
+    const repond = (donnees, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(donnees) });
+    if (url === `${depot}/contents/contributions`) {
+      const noms = [
+        'masquees.json', 'crabe.html', 'crabe.css', 'crabe.json',
+        'etoiles-v2.html', 'etoiles-v2.css', 'etoiles-v2.json',
+        'chat-cosmonaute-6e50.html', 'chat-cosmonaute-6e50.css', 'chat-cosmonaute-6e50.json',
+      ];
+      return repond(noms.map((name) => ({ name })));
+    }
+    if (url.startsWith(`${depot}/contents/`) && options.method !== 'PUT') {
+      const chemin = decodeURI(url.slice(`${depot}/contents/`.length).split('?')[0]);
+      if (sceneExistante.has(chemin)) return repond({ content: encode(sceneExistante.get(chemin)) });
+      return repond({}, 404);
+    }
+    if (url === depot) return repond({ default_branch: 'main' });
+    if (url === `${depot}/git/ref/heads/main`) return repond({ object: { sha: shaBase } });
+    if (url === `${depot}/git/refs`) return repond({}, 201);
+    if (url.startsWith(`${depot}/contents/`) && options.method === 'PUT') {
+      const chemin = decodeURI(url.slice(`${depot}/contents/`.length));
+      const parent = shaTete;
+      ecrits.set(chemin, Buffer.from(corps.content, 'base64').toString('utf8'));
+      shaTete = String(ecrits.size).repeat(40);
+      return repond({ commit: { sha: shaTete, parents: [{ sha: parent }] } }, 201);
+    }
+    if (url === `${depot}/pulls`) {
+      return repond({ number: 7, head: { ref: corps.head, sha: shaTete }, base: { ref: corps.base, sha: shaBase } }, 201);
+    }
+    if (url === `${depot}/compare/${shaBase}...${shaTete}`) {
+      return repond({ files: [...ecrits.keys()].map((filename) => ({ filename, status: 'added' })) });
+    }
+    if (url === `${depot}/pulls/7/merge`) return repond({ merged: true });
+    return assert.fail(`appel inattendu : ${url}`);
+  });
+
+  const res = mockResponse();
+  await workHandler({
+    method: 'POST',
+    headers: { 'x-openrouter-key': 'test' },
+    body: {
+      projectId: 'publictest_true',
+      intention: 'rajoute une souris cosmique, et la souris est chassée par le chat',
+    },
+  }, res);
+
+  assert.equal(res.statusCode, 200, JSON.stringify(res.value));
+  assert.equal(res.value.fusionnee, true);
+  assert.deepEqual(res.value.buildsOn, ['etoiles-v2', 'chat-cosmonaute-6e50']);
+  assert.deepEqual(res.value.supersedes, ['chat-cosmonaute-6e50']);
+  assert.match(promptGeneration, /chat-cosmonaute-6e50/);
+  assert.match(promptGeneration, /etoiles-v2/);
+  assert.doesNotMatch(promptGeneration, /crabe/);
+
+  const metaPath = [...ecrits.keys()].find((p) => p.endsWith('.json'));
+  const meta = JSON.parse(ecrits.get(metaPath));
+  assert.deepEqual(meta.buildsOn, ['etoiles-v2', 'chat-cosmonaute-6e50']);
+  assert.deepEqual(meta.supersedes, ['chat-cosmonaute-6e50']);
+});

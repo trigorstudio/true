@@ -2,6 +2,7 @@ import { reviewContribution } from '../src/index.js';
 import { cheminContribution, ouvreEtFusionne } from '../src/workflow.js';
 import { jetonPour } from '../src/githubapp.js';
 import { genereCase, genereFragment } from '../src/generateur.js';
+import { lireContributionsActives } from '../src/scene.js';
 import { cheminAutorise, projetPour } from '../src/projects.js';
 
 function readBody(req) {
@@ -135,9 +136,10 @@ export default async function handler(req, res) {
       return send(res, 400, { error: 'prompt-audit-failed', message: error.message, failClosed: true });
     }
 
+    const existants = await lireContributionsActives({ repo: projet.repo, token: jeton });
     let fragment;
     try {
-      fragment = await genereFragment({ intention: demande.intention, cle, contexte });
+      fragment = await genereFragment({ intention: demande.intention, cle, contexte, existants });
     } catch (error) {
       return send(res, 422, {
         error: 'generation-failed',
@@ -153,6 +155,8 @@ export default async function handler(req, res) {
       scope: contexte.scope === 'world' ? 'world' : 'cell',
       author: 'contributeur-web',
       note: String(demande.intention).slice(0, 240),
+      ...(fragment.buildsOn?.length ? { buildsOn: fragment.buildsOn } : {}),
+      ...(fragment.supersedes?.length ? { supersedes: fragment.supersedes } : {}),
     };
     const fichiers = [
       { path: `${baseFinale}.html`, content: `${fragment.html}\n` },
@@ -171,6 +175,8 @@ export default async function handler(req, res) {
         texts: [fragment.name, meta.note],
         model: 'deepseek/deepseek-v4.1-flash-1214',
         intention: String(demande.intention).slice(0, 240),
+        ...(fragment.buildsOn?.length ? { buildsOn: fragment.buildsOn } : {}),
+        ...(fragment.supersedes?.length ? { supersedes: fragment.supersedes } : {}),
       },
     };
   }
@@ -261,6 +267,8 @@ export default async function handler(req, res) {
       pullRequest: resultat.pullRequest,
       fichier: resultat.fichier,
       cellule,
+      ...(contribution.manifest?.buildsOn?.length ? { buildsOn: contribution.manifest.buildsOn } : {}),
+      ...(contribution.manifest?.supersedes?.length ? { supersedes: contribution.manifest.supersedes } : {}),
       fusionnee: resultat.fusionnee,
       motif: resultat.motif,
       authentification: authentification.voie,

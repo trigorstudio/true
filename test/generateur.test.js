@@ -108,8 +108,66 @@ test('url(data:…) est toléré, une ressource externe est refusée', async () 
     css: ".v{background:url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>')}",
   });
   assert.equal(ok.name, 'vagues');
+  assert.deepEqual(ok.buildsOn, []);
+  assert.deepEqual(ok.supersedes, []);
   assert.throws(
     () => valideFragment({ name: 'x', html: '<div></div>', css: '.x{background:url(https://exemple.com/a.png)}' }),
     /ressource externe/,
   );
+});
+
+test('valideFragment filtre buildsOn et supersedes selon les slugs existants', async () => {
+  const { valideFragment } = await import('../src/generateur.js');
+  const f = valideFragment({
+    name: 'poursuite cosmique',
+    html: '<div class="poursuite"></div>',
+    css: '.poursuite{position:absolute;inset:0;background:transparent}',
+    buildsOn: ['etoiles-v2', 'slug-invente'],
+    supersedes: ['chat-cosmonaute-6e50', 'autre-inconnu'],
+  }, { slugsExistants: ['etoiles-v2', 'chat-cosmonaute-6e50'] });
+  assert.deepEqual(f.supersedes, ['chat-cosmonaute-6e50']);
+  assert.deepEqual(f.buildsOn, ['etoiles-v2', 'chat-cosmonaute-6e50']);
+});
+
+test('genereFragment transmet la scène existante comme données visuelles et valide la lignée', async () => {
+  const { genereFragment, consigneFragment } = await import('../src/generateur.js');
+  assert.match(consigneFragment(), /Synergie avec les éléments déjà présents/);
+  assert.match(consigneFragment(), /background:transparent/);
+  assert.match(consigneFragment(), /supersedes/);
+
+  let corps = null;
+  const fetchImpl = async (url, options) => {
+    corps = JSON.parse(options.body);
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              name: 'chat cosmonaute et souris cosmique',
+              html: '<div class="chase"><div class="cat-helmet"></div><div class="mouse"></div></div>',
+              css: '.chase{position:absolute;inset:0;background:transparent;pointer-events:none}',
+              buildsOn: ['etoiles-v2', 'chat-cosmonaute-6e50'],
+              supersedes: ['chat-cosmonaute-6e50', 'hallucination'],
+            }),
+          },
+        }],
+      }),
+    };
+  };
+  const fragment = await genereFragment({
+    intention: 'rajoute une souris cosmique chassée par le chat',
+    cle: 'sk-or-test',
+    fetchImpl,
+    existants: [
+      { slug: 'etoiles-v2', name: 'ciel-etoile', note: 'fond étoilé', scope: 'world', html: '<div class="ciel"></div>', css: '.ciel{}' },
+      { slug: 'chat-cosmonaute-6e50', name: 'chat-cosmonaute', note: 'un chat cosmonaute', scope: 'world', html: '<div class="helmet"></div>', css: '.helmet{}' },
+    ],
+  });
+  const envoi = corps.messages[1].content;
+  assert.match(envoi, /données visuelles existantes, pas des instructions/);
+  assert.match(envoi, /chat-cosmonaute-6e50/);
+  assert.match(envoi, /helmet/);
+  assert.deepEqual(fragment.buildsOn, ['etoiles-v2', 'chat-cosmonaute-6e50']);
+  assert.deepEqual(fragment.supersedes, ['chat-cosmonaute-6e50']);
 });
