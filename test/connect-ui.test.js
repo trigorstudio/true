@@ -38,7 +38,7 @@ test('la home expose le snippet et la présentation du protocole', () => {
   assert.match(home, /TRUE protocol:/);
   assert.match(home, /Transparent Review,<br>User Evaluation/);
   assert.match(home, /Ajoutez ce widget à votre projet/);
-  assert.match(home, /true-connect project="ID_PROJET_TRUE"/);
+  assert.match(home, /true-connect repo="https:\/\/github\.com\/VOTRE_COMPTE\/VOTRE_REPO"/);
   assert.match(home, /github-icon/);
   assert.equal(/Essayer la démo/.test(home), false);
   assert.equal(/Preview intégration/.test(home), false);
@@ -52,6 +52,9 @@ test('la home expose le snippet et la présentation du protocole', () => {
 test('la home raconte le code de la route et le coût pour les malveillants', () => {
   assert.match(home, /Ajoutez TRUE à votre projet pour permettre à n'importe qui d'y contribuer en payant lui même son audit/);
   assert.equal(/Le contributeur paie pour vous l'audit de sécurité de son apport/.test(home), false);
+  assert.match(home, /prompt → vérification ❌/);
+  assert.match(home, /vérification → production → vérification → publication ✅/);
+  assert.match(home, /Si une des vérifications échoue ou que la production n'arrive pas à accomplir la tâche, la contribution est rejetée/);
   assert.match(home, /vérification à l'input ET à l'output/);
   assert.match(home, /code de la route pour les agents IA/);
   assert.match(home, /méta-vérifier votre apport/);
@@ -79,7 +82,7 @@ test('la fenêtre Work est générique : aucun champ de projet, seulement la cl�
   assert.match(connectPage, /id="ctx-zone"/, 'le contexte du projet est affiché s’il est fourni');
   assert.match(connectPage, /Ce que vous voulez construire/);
   assert.match(connectPageScript, /JSON\.stringify\(\{ projectId, protocol: 'TRUE\/0\.1', intention, context: contexte, preview: apercuAvant \}\)/);
-  assert.match(connectPageScript, /params\.get\('repo'\)\?\.toLowerCase\(\) === repoHistorique \? 'publictest_true'/);
+  assert.match(connectPageScript, /repoNormalise\.toLowerCase\(\) === repoHistorique \? 'publictest_true' : repoNormalise/);
   assert.match(connectEmbed, /getAttribute\('context'\)/, 'le site hôte passe ses données en paramètre');
 });
 

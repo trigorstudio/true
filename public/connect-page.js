@@ -31,9 +31,31 @@
   }
 
   const repoHistorique = 'trigorstudio/publictest_true';
+  function normaliseRepoClient(valeur) {
+    if (typeof valeur !== 'string') return '';
+    let brut = valeur.trim();
+    if (!brut) return '';
+    if (/^https?:\/\//i.test(brut)) {
+      try {
+        const u = new URL(brut);
+        if (u.hostname.toLowerCase() !== 'github.com' && u.hostname.toLowerCase() !== 'www.github.com') return '';
+        brut = u.pathname.replace(/^\/+|\/+$/g, '');
+      } catch (error) {
+        return '';
+      }
+    }
+    const parties = brut.split('/').filter(Boolean);
+    if (parties.length !== 2) return '';
+    const owner = parties[0];
+    const nom = parties[1].replace(/\.git$/i, '');
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner) || !/^[A-Za-z0-9._-]{1,100}$/.test(nom) || nom === '.' || nom === '..') return '';
+    return `${owner}/${nom}`;
+  }
+  const brutParam = params.get('project') || params.get('repo') || '';
+  const repoNormalise = normaliseRepoClient(brutParam);
   const projectId = params.get('project')
-    || (params.get('repo')?.toLowerCase() === repoHistorique ? 'publictest_true' : '');
-  const repo = projectId === 'publictest_true' ? repoHistorique : '';
+    || (repoNormalise.toLowerCase() === repoHistorique ? 'publictest_true' : repoNormalise);
+  const repo = projectId === 'publictest_true' ? repoHistorique : repoNormalise;
   // Données fournies par le site hôte : TRUE les affiche, l'utilisateur ne les modifie pas.
   let contexte = {};
   try {

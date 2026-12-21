@@ -71,6 +71,18 @@ a { color: #9ecbff; }
 }
 .github-icon { flex: 0 0 auto; }
 .snippet-hint { margin: .35rem 0 .8rem; font-size: .88rem; }
+.pipeline-diagram {
+  margin: .75rem 0 .4rem;
+  padding: .85rem 1rem;
+  border: 1px solid #26334b;
+  border-radius: 12px;
+  background: #0a101b;
+  color: #e6eefb;
+  font-size: .88rem;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+.pipeline-caption { margin: 0 0 .9rem; font-size: .9rem; }
 nav { display: flex; gap: 1rem; align-items: center; margin: 2rem 0 3rem; }
 
 .integration-preview, .how-it-works {

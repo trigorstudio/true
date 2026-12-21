@@ -18,15 +18,23 @@
 
   <section class="integration-preview" aria-label="Intégration du widget TRUE">
     <div class="arrow-note"><span aria-hidden="true">↘</span> Ajoutez ce widget à votre projet</div>
-    <true-connect project="publictest_true"></true-connect>
+    <true-connect repo="https://github.com/trigorstudio/publictest_true"></true-connect>
 
     <h3>Code à copier-coller</h3>
     <pre><code id="snippet">&lt;script async src="https://true-lemon.vercel.app/connect.js"&gt;&lt;/script&gt;
-&lt;true-connect project="ID_PROJET_TRUE"&gt;&lt;/true-connect&gt;</code></pre>
-    <p class="muted snippet-hint">Remplacez <code>ID_PROJET_TRUE</code> par l’identifiant du projet enregistré dans TRUE (ex. <code>publictest_true</code>).</p>
+&lt;true-connect repo="https://github.com/VOTRE_COMPTE/VOTRE_REPO"&gt;&lt;/true-connect&gt;</code></pre>
+    <p class="muted snippet-hint">Mettez directement le lien GitHub de votre projet (avec un fichier <code>true.md</code> à la racine et l’app GitHub TRUE installée pour ouvrir les PR).</p>
     <button class="copy-button" type="button" data-copy-target="snippet">Copier le code</button>
     <p class="muted">Ce bouton ouvre une fenêtre TRUE Protocol qui permettra à l'utilisateur de contribuer avec son compte OpenRouter. Le site qui intègre le bouton TRUE Protocol n'a pas accès aux clés OpenRouter des utilisateurs.</p>
     <p class="muted">L'utilisateur prompt son ajout et l'envoie : TRUE vérifie son prompt avec sa clé OpenRouter, puis crée la modification avec la même clé OpenRouter, puis vérifie encore ce qui a été créé avec la même clé OpenRouter.</p>
+    <pre class="pipeline-diagram" aria-label="Étapes de vérification et de rejet TRUE"><code>prompt → vérification ❌
+       │
+       → vérification → production ❌
+       │
+       → vérification → production → vérification ❌
+       │
+       → vérification → production → vérification → publication ✅</code></pre>
+    <p class="muted pipeline-caption">Si une des vérifications échoue ou que la production n'arrive pas à accomplir la tâche, la contribution est rejetée et rien n'est publié.</p>
     <p class="muted">TRUE apporte une vérification à l'input ET à l'output, et transforme donc le prompt de vos contributeurs en véhicules sécurisés qui respectent un code de conduite.</p>
   </section>
 
