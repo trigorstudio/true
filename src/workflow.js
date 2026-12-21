@@ -2,6 +2,8 @@
 // puis fusion si le verdict TRUE l'autorise. Aucune modification directe de la branche par
 // défaut : tout passe par une PR, même quand la fusion est automatique.
 
+import { cheminProtege, MESSAGE_FICHIER_PROTEGE } from './protection.js';
+
 const API = 'https://api.github.com';
 const SHA = /^[a-f0-9]{40}$/;
 
@@ -55,6 +57,9 @@ export async function ouvreEtFusionne({
   if (!token) throw new Error('Jeton GitHub absent');
 
   const fichiers = contribution.files;
+  if (Array.isArray(fichiers) && fichiers.some((fichier) => cheminProtege(fichier?.path))) {
+    throw new Error(MESSAGE_FICHIER_PROTEGE);
+  }
   if (typeof cheminPermis !== 'function' || !Array.isArray(fichiers) || !fichiers.length
     || fichiers.some((fichier) => !cheminPermis(fichier.path))) {
     throw new Error('Fichiers non autorisés pour ce projet');

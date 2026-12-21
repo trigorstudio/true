@@ -132,6 +132,19 @@ test('sans jeton, on refuse de tenter quoi que ce soit', async () => {
   );
 });
 
+test('la publication refuse un fichier protégé même si le filtre du projet l’autorise', async (t) => {
+  const fetchImpl = t.mock.fn();
+  await assert.rejects(() => ouvreEtFusionne({
+    ...projet,
+    cheminPermis: () => true,
+    contribution: { ...contribution, files: [{ path: 'contributions/package.json', content: '{}' }] },
+    verdict: verdictVert,
+    token: 'jeton-de-test',
+    fetchImpl,
+  }), /TRUE interdit de modifier les fichiers protégés/);
+  assert.equal(fetchImpl.mock.callCount(), 0);
+});
+
 for (const [scenario, options] of [
   ['un fichier hors projet', { fichiers: [{ filename: 'README.md', status: 'added' }] }],
   ['un autre fichier dans le projet', { fichiers: [{ filename: 'contributions/autre.json', status: 'added' }] }],

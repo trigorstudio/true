@@ -3,6 +3,7 @@ import { evaluateGreenLane, escalationCost } from './road.js';
 import { OpenRouterReviewer, chooseReviewer } from './openrouter.js';
 import { initialReputation } from './reputation.js';
 import { instructionsDirectives, parseDirectives } from './directives.js';
+import { cheminProtege, CODE_FICHIER_PROTEGE, MESSAGE_FICHIER_PROTEGE } from './protection.js';
 
 function normalizeDecision(value) {
   if (value === 'approve' || value === 'approved') return 'approved';
@@ -31,7 +32,12 @@ export async function reviewContribution(contribution, options = {}) {
   const directivesBrutes = options.directives || null;
   const directives = typeof directivesBrutes === 'string' ? parseDirectives(directivesBrutes) : directivesBrutes;
   const analyses = analyzeContribution(contribution);
+  const issuesProtegees = analyses.filter(({ path }) => cheminProtege(path)).map(({ path }) => ({
+    code: CODE_FICHIER_PROTEGE, severity: 'high', message: MESSAGE_FICHIER_PROTEGE, path
+  }));
+  const fichierProtege = issuesProtegees.length > 0;
   const road = evaluateGreenLane(contribution, analyses, policy);
+  const lane = fichierProtege ? 'review' : road.lane;
   const reputation = { ...initialReputation(contribution.author?.id), ...(contribution.reputation || options.reputation || {}) };
   const witnessToken = policy.escalation?.witnessToken || 'TRUE-WITNESS-OK';
   const verificationModels = policy.escalation?.verificationModels;
@@ -59,9 +65,11 @@ export async function reviewContribution(contribution, options = {}) {
   const reviews = [];
   const errors = [];
   let textVerdict = null;
-  let baseCost = road.lane === 'green' ? 1 : 4 + analyses.length;
+  const modereTextes = !fichierProtege && texts.length > 0;
+  const examineFichiers = !fichierProtege && lane !== 'green';
+  const baseCost = lane === 'green' ? 1 : 4 + analyses.length;
 
-  if (texts.length) {
+  if (modereTextes) {
     try {
       textVerdict = await reviewer.moderateTexts(texts, witnessToken, moderationInstructions);
       reviews.push({ kind: 'text-moderation', model, ...textVerdict, decision: normalizeDecision(textVerdict.decision) });
@@ -70,7 +78,7 @@ export async function reviewContribution(contribution, options = {}) {
     }
   }
 
-  if (road.lane !== 'green') {
+  if (examineFichiers) {
     const chunks = chunksForReview(analyses);
     for (const chunk of chunks) {
       try {
@@ -82,9 +90,9 @@ export async function reviewContribution(contribution, options = {}) {
     }
   }
 
-  const requiredCount = (texts.length ? 1 : 0) + (road.lane === 'green' ? 0 : analyses.length);
-  let decision = 'approved';
-  const blockers = [];
+  const requiredCount = (modereTextes ? 1 : 0) + (examineFichiers ? analyses.length : 0);
+  let decision = fichierProtege ? 'rejected' : 'approved';
+  const blockers = fichierProtege ? [CODE_FICHIER_PROTEGE] : [];
 
   if (reviews.length < requiredCount || errors.length) {
     decision = 'rejected';
@@ -101,12 +109,9 @@ export async function reviewContribution(contribution, options = {}) {
       blockers.push(`${review.kind}:${review.decision}`);
     }
   }
-  if (!reviews.length && (requiredCount || road.lane !== 'green')) {
+  if (!reviews.length && (requiredCount || examineFichiers)) {
     decision = 'rejected';
     blockers.push('no-review');
-  }
-  if (!texts.length && road.lane === 'green' && !reviews.length) {
-    decision = 'approved';
   }
 
   const malicious = reviews.some(isMaliciousReview);
@@ -120,8 +125,8 @@ export async function reviewContribution(contribution, options = {}) {
 
   return {
     decision,
-    lane: road.lane,
-    escalated: road.lane !== 'green',
+    lane,
+    escalated: lane !== 'green',
     failClosed: true,
     doubtPolicy: policy.escalation?.doubt || 'reject',
     malicious,
@@ -130,6 +135,7 @@ export async function reviewContribution(contribution, options = {}) {
     model,
     stats: road.stats,
     issues: [
+      ...issuesProtegees,
       ...road.reasons,
       ...analyses.flatMap((file) => file.issues)
     ],

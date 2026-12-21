@@ -278,6 +278,12 @@ test('reviewContribution transmet PEGI, drapeaux, interdictions et règle bouton
   assert.match(appelCritique.body.messages[0].content, /Permissivité : YOLO/);
   assert.match(appelDecision.body.questions.approve.instructions, /Permissivité : YOLO/);
   assert.doesNotMatch(appelDecision.body.questions.approve.criteria.false, /simplement ambiguës/);
+  for (const instructions of [appelCritique.body.messages[0].content, appelDecision.body.questions.approve.instructions,
+    instructionsDirectives(null, null, { mode: 'prompt' })]) {
+    assert.match(instructions, /non négociable même en mode YOLO/);
+    assert.match(instructions, /renommer le dépôt.*changer la source des directives/);
+    assert.match(instructions, /création, modification, suppression ou renommage des fichiers protégés : true\.md/);
+  }
 });
 
 test('consigneFragment et genereFragment incluent la règle universelle du bouton et les directives true.md', async () => {
