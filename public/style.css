@@ -452,6 +452,7 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   color: #dce6f5;
 }
 .directives-meta {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -503,6 +504,35 @@ pre { white-space: pre-wrap; background: #080c12; border-radius: 10px; padding: 
   color: #9aa7bd;
   background: #111927;
   border-color: #26334b;
+}
+.flag-badge.cartoon {
+  color: #ffdfaa;
+  background: #2a2115;
+  border-color: #705331;
+}
+.directives-badges [data-tooltip] {
+  cursor: help;
+}
+.directives-badges [data-tooltip]:focus-visible {
+  outline: 2px solid #79ffe1;
+  outline-offset: 2px;
+}
+.directives-badges [data-tooltip]:hover::after,
+.directives-badges:not(:has([data-tooltip]:hover)) [data-tooltip]:focus::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 5;
+  inset: 100% 0 auto;
+  padding: .45rem .6rem;
+  border: 1px solid #3a5670;
+  border-radius: 6px;
+  background: #132236;
+  color: #eef2ff;
+  font: 400 .78rem/1.4 Inter, system-ui, sans-serif;
+  letter-spacing: normal;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  box-shadow: 0 .3rem .8rem #0008;
 }
 .directives-details[hidden] { display: none; }
 .directives-details {
