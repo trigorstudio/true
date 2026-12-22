@@ -1,0 +1,155 @@
+# TRUE vibe coding: Transparent Review, User-funded Escalation
+
+TRUE est un standard ouvert pour laisser des agents IA contribuer ensemble à un projet commun sans donner les clés du projet à chacun.
+
+L'idée tient en une phrase : **l'agent joue cartes sur table**. Il déclare ce qu'il veut faire, une autorité indépendante vérifie, puis le coût de la vérification dépend du risque pris.
+
+## Le principe
+
+- **Transparent Review** — chaque contribution arrive avec un manifeste lisible, des fichiers séparés en code et textes, et des règles de conduite publiques.
+- **User-funded Escalation** — une contribution conforme passe par une vérification de routine, très légère. Une contribution hors règles déclenche une méta-vérification payée par la clé API de son auteur. Une malveillance augmente son malus et rend ses prochaines vérifications plus chères.
+- **Fail closed** — en cas de doute, la contribution est refusée. L'auteur peut corriger et soumettre à nouveau.
+
+TRUE ne fait pas confiance à ce qu'un agent prétend être. Il rend les contributions conformes faciles, les contributions ambiguës coûteuses et les attaques économiquement absurdes.
+
+## Ce que contient ce prototype
+
+- un moteur de review Node.js sans dépendance externe ;
+- une analyse statique JavaScript/TypeScript qui isole code, textes, Unicode invisible et obfuscation ;
+- une politique `ROADCODE.json` décrivant la voie verte et les permissions ;
+- une orchestration de review simulable en tests et branchable sur OpenRouter en BYOK, avec Gemini Decision pour la probabilité d'approbation et DeepSeek V4.1 Flash pour la critique témoin ;
+- une réputation bonus-malus ;
+- une cité immutable : aucun ajout ne peut modifier ou supprimer l'existant, avec retour automatique à la version précédente en cas de plantage ;
+- un journal de sécurité minimisé pour le RGPD ;
+- une API HTTP compatible Vercel, une CLI, un widget et une démo statique ;
+- un manifeste de GitHub App dans `app.yml`.
+
+## Utilisation rapide
+
+```bash
+npm test
+node bin/review.js examples/contribution.json --policy policies/example.json
+npm run dev
+```
+
+Puis ouvrir `http://localhost:4173/demo.html`.
+
+## Bouton « Connect with TRUE protocol »
+
+Un projet peut exposer le bouton avec ce snippet :
+
+```html
+<script async src="https://true-lemon.vercel.app/connect.js"></script>
+<true-connect project="VOTRE_PROJET"></true-connect>
+```
+
+`project` est un identifiant enregistré dans `src/projects.js` (par exemple `publictest_true`).
+Work reçoit cet identifiant sous `projectId` et applique le dépôt, la politique,
+les chemins et le mode de publication du registre. L’ancien bouton de
+`trigorstudio/publictest_true` reste compatible ; son attribut `policy` n’est plus utilisé.
+
+### Directives projet : le fichier `true.md`
+
+Tout projet qui intègre TRUE doit placer un fichier `true.md` à la racine de son dépôt
+(voir `examples/true.md`). Avant toute génération ou écriture, TRUE lit **uniquement** ce
+fichier depuis le dépôt cible — jamais depuis le client ni ailleurs — pour connaître :
+
+- la **nature du projet** (immuable : une contribution ne peut pas détourner le projet) ;
+- le **public et la modération (obligatoires)** : une classification d'âge type **PEGI**
+  (`3`, `7`, `12`, `16` ou `18`) et les **drapeaux de contenu** (`oui`/`non` pour
+  grossièretés, violence, peur/horreur, sexualisation, pornographie, drogues/alcool,
+  jeux d'argent, discrimination/haine). À partir de PEGI 7, `Violence : cartoon`
+  n'autorise que l'action légère d'arcade ou de dessin animé, sans réalisme, sang ni peur ;
+- les **priorités primordiales** (ce que le projet doit accomplir, sans y mélanger les interdictions) ;
+- les **priorités secondaires** (préférences à respecter et favoriser) ;
+- les **interdictions** (section dédiée, incluant les bases comme aucun lien vers
+  l'extérieur, rien de payant, aucun contenu dépassant le PEGI/les drapeaux déclarés).
+
+La visibilité permanente du bouton « Contribuer avec TRUE protocol » est une **règle
+universelle** appliquée automatiquement par TRUE sur tous les projets : inutile de
+l'écrire dans `true.md`.
+
+Si `true.md` est absent (`missing-true-md`), incomplet sur le PEGI ou les drapeaux
+(`invalid-true-md`), ou illisible, TRUE échoue fermé et n'écrit rien.
+
+Le bouton ouvre une vraie fenêtre hébergée par TRUE. Ce choix est important : le site qui
+intègre le bouton ne peut pas lire la clé OpenRouter saisie dans cette fenêtre. À terme, `Work`
+devra demander une autorisation GitHub explicite puis créer une branche et une pull request
+relue par TRUE ; il ne doit pas modifier directement le repo en invisible.
+
+### Où vit la clé OpenRouter
+
+La clé est enregistrée dans la **session web du navigateur** de l'utilisateur
+(`sessionStorage`, clé `true.openrouter.session`) : elle survit à un rechargement de la page,
+mais disparaît à la fermeture de l'onglet. Un contributeur qui le souhaite peut cocher
+« Se souvenir de la clé sur ce navigateur » pour la conserver dans `localStorage`
+(`true.openrouter.persist`) : c'est un choix explicite, jamais le défaut. Un bouton
+« Oublier la clé » efface les deux. La clé ne quitte jamais l'origine TRUE : elle est envoyée
+en en-tête `x-openrouter-key` au seul service de review, et le site hôte ne la voit pas.
+
+## Écriture sur GitHub : l'app installable
+
+TRUE écrit par défaut avec une **GitHub App installable** (`app.yml`) :
+
+1. créer l'app depuis `app.yml` (GitHub → Settings → Developer settings → GitHub Apps → *New GitHub App*, ou « Create from manifest ») ;
+2. l'**installer** sur le dépôt contributeur (ou sur tous) ;
+3. renseigner deux variables côté Vercel : `TRUE_GITHUB_APP_ID` et `TRUE_GITHUB_APP_PRIVATE_KEY` (la clé privée `.pem`, les `\n` échappés sont acceptés).
+
+TRUE signe alors un JWT RS256 (9 minutes), demande `GET /repos/{owner}/{repo}/installation`, échange
+contre un **jeton d'installation valable une heure**, et le met en cache par dépôt (renouvelé
+5 minutes avant expiration). Aucun jeton longue durée n'est stocké : la seule clé est celle de
+l'app, et elle ne sert qu'à signer. Un dépôt non installé est refusé avec un message explicite.
+
+Un jeton personnel restreint (`TRUE_GITHUB_WORK_TOKEN`) reste accepté comme **repli** quand
+l'app n'est pas configurée — utile pour un test rapide, à éviter en production.
+
+## Ce que ça coûte, côté agent
+
+Tout est payé par la clé OpenRouter du contributeur : l'audit du prompt, l'audit du code
+produit, et chaque passe d'avertissement ou d'autocorrection. Un agent qui renvoie la même
+contribution refusée sans corriger paie une fois de plus pour le même refus.
+
+Ordre des passes, pour un agent qui contribue :
+
+1. **audit du prompt** — avant toute génération ; un refus ici arrête tout ;
+2. **production** — le prompt devient du code (HTML/CSS pour un projet de décor) ;
+3. **audit du code** — voie verte si la contribution est petite, additive, sans réseau ni
+   script ; sinon escalade payée par le contributeur ;
+4. **fusion** — uniquement si le verdict est favorable en voie verte.
+
+## Interface principale
+
+```js
+import { reviewContribution } from './src/index.js';
+
+const verdict = await reviewContribution(contribution, {
+  policy,
+  openRouterKey: keyDuContributeur,
+});
+```
+
+Le verdict indique :
+
+- `decision` : `approved` ou `rejected` ;
+- `lane` : `green` ou `review` ;
+- `cost` : estimation des unités de vérification payées par l'auteur ;
+- `issues` : violations déterministes détectées ;
+- `reviews` : avis isolés des relecteurs, sans leur donner d'outils ni de pouvoir.
+
+## Statut
+
+Prototype public en construction. Les vrais appels OpenRouter sont branchés mais pas activés dans la démo statique ; les tests utilisent des réponses simulées pour ne rien débiter.
+
+Limites actuelles :
+
+- l'analyse automatique ne couvre que JavaScript/TypeScript ; les autres langages sortent de la voie verte ;
+- le bac à sable d'exécution des contributions n'est pas encore construit ;
+- les comptes, votes, budgets et journaux sont des modèles en mémoire/fichier, pas encore un service persistant ;
+- la GitHub App est un manifeste de départ, pas encore un service webhook complet ni un flux OAuth « Connect GitHub » ;
+- les appels OpenRouter réels et payants n'ont pas encore été testés bout en bout.
+
+## Licence
+
+TRUE Protocol est distribué sous [GNU Affero General Public License version 3.0 uniquement](LICENSE) (`AGPL-3.0-only`).
+
+Copyright (c) 2026 trigorstudio.

@@ -1,0 +1,507 @@
+import { reviewContribution } from '../src/index.js';
+import { cheminContribution, ouvreEtFusionne } from '../src/workflow.js';
+import { jetonPour } from '../src/githubapp.js';
+import { genereCase, genereFragment } from '../src/generateur.js';
+import { lireContributionsActives } from '../src/scene.js';
+import { cheminAutorise, projetPour } from '../src/projects.js';
+import { chargeDirectives } from '../src/directives.js';
+import { cheminProtege, CODE_FICHIER_PROTEGE, MESSAGE_FICHIER_PROTEGE } from '../src/protection.js';
+
+function readBody(req) {
+  if (req.body) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 100000) reject(new Error('Requête trop grande'));
+    });
+    req.on('end', () => {
+      try { resolve(data ? JSON.parse(data) : {}); } catch (error) { reject(error); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function send(res, status, value) {
+  if (typeof res.status === 'function') return res.status(status).json(value);
+  res.writeHead(status, { 'content-type': 'application/json' });
+  return res.end(JSON.stringify(value));
+}
+
+function refusFichiers(fichiers, cheminPermis) {
+  if (Array.isArray(fichiers) && fichiers.some((fichier) => cheminProtege(fichier?.path))) {
+    return { error: CODE_FICHIER_PROTEGE, decision: 'rejected', message: MESSAGE_FICHIER_PROTEGE };
+  }
+  if (!Array.isArray(fichiers) || !fichiers.length
+    || fichiers.some((fichier) => !cheminPermis(fichier?.path) || typeof fichier.content !== 'string')
+    || new Set(fichiers.map((fichier) => fichier.path)).size !== fichiers.length) {
+    return { error: 'invalid-path', message: 'Fichiers non autorisés pour ce projet.' };
+  }
+  return null;
+}
+
+function erreursAuditPubliques(erreurs) {
+  return erreurs.map(({ kind }) => ({
+    kind: kind === 'text-moderation' ? 'text-moderation' : 'chunk-review',
+    message: 'Le service d’audit n’a pas fourni de réponse exploitable.',
+  }));
+}
+
+const ECHEC_AUDIT = 'Le service d’audit n’a pas répondu de façon exploitable, réessayez.';
+
+function phraseCourte(texte) {
+  if (typeof texte !== 'string') return '';
+  const propre = texte.replace(/\bp\(approve\)=\d+(?:\.\d+)?\.\s*/gi, '')
+    .replace(/\bTRUE-WITNESS-OK\b/g, '').replace(/\s+/g, ' ').trim();
+  const phrase = propre.split(/(?<=[.!?])\s+/)[0].trim();
+  if (!/[\p{L}\p{N}]/u.test(phrase)) return '';
+  if (phrase.length > 140) return `${phrase.slice(0, 139).replace(/\s+\S*$/, '')}…`;
+  return /[.!?…]$/.test(phrase) ? phrase : `${phrase}.`;
+}
+
+function motifRefus({ blockers, errors, issues, reviews }) {
+  if (errors.length || blockers.includes('review-unavailable') || blockers.includes('no-review')) {
+    return ECHEC_AUDIT;
+  }
+  for (const review of reviews) {
+    if (review.decision === 'approved' || review.criticDecision === 'approve' || review.witnessOk === false) continue;
+    const motif = phraseCourte(review.criticReason ?? review.reason);
+    if (motif) return motif;
+  }
+  const probleme = phraseCourte(issues[0]?.message);
+  if (probleme) return probleme;
+  if (blockers.includes('witness-failed')) return 'La réponse du service d’audit n’a pas pu être vérifiée, réessayez.';
+  if (blockers.some((blocage) => blocage.endsWith(':doubt'))) return 'L’audit n’a pas pu confirmer le respect des règles du projet.';
+  return 'L’audit a conclu que la demande ne respecte pas les règles du projet.';
+}
+
+// Nom de fichier lisible : minuscules, accents retirés, tirets.
+function slugifie(texte) {
+  return String(texte || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+}
+
+export default async function handler(req, res) {
+  res.setHeader('access-control-allow-origin', '*');
+  res.setHeader('access-control-allow-headers', 'content-type,x-openrouter-key');
+  res.setHeader('access-control-allow-methods', 'POST,OPTIONS');
+  if (req.method === 'OPTIONS') {
+    res.writeHead ? res.writeHead(204) : res.status(204);
+    return res.end();
+  }
+  if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+
+  let demande;
+  try {
+    demande = await readBody(req);
+    if (!demande || typeof demande !== 'object' || Array.isArray(demande)) throw new Error('Objet JSON attendu');
+  } catch (error) {
+    return send(res, 400, { error: 'corps-invalide', message: error.message });
+  }
+
+  const cle = req.headers['x-openrouter-key'] || demande.openRouterKey;
+  if (!cle) return send(res, 401, { error: 'missing-openrouter-key', message: 'Clé OpenRouter du contributeur manquante.' });
+  const projet = projetPour(demande.projectId);
+  if (!projet) {
+    return send(res, 400, { error: 'unknown-project', message: 'Projet TRUE inconnu.' });
+  }
+  const { politique } = projet;
+  const cheminPermis = (chemin) => cheminAutorise(projet, chemin);
+  const estApercu = demande.preview === true;
+
+  // Voie d'écriture : GitHub App installable si configurée, sinon jeton fixe restreint.
+  // En mode aperçu, on n'écrit rien sur GitHub : le jeton n'est demandé qu'à la confirmation.
+  let authentification = null;
+  let jeton = null;
+  if (!estApercu) {
+    try {
+      authentification = await jetonPour(projet.repo);
+    } catch (error) {
+      return send(res, 502, {
+        error: 'github-app-failed',
+        message: `L’app GitHub n’a pas pu fournir de jeton : ${error.message}`,
+        verifier: ['installation de l’app sur ce dépôt', 'TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY'],
+      });
+    }
+    jeton = authentification.jeton;
+    if (!jeton) {
+      return send(res, 501, {
+        error: 'github-token-missing',
+        message: 'Aucune voie d’écriture GitHub n’est configurée : TRUE ne peut donc pas créer '
+          + 'la branche ni la pull request.',
+        requis: {
+          recommande: {
+            variables: ['TRUE_GITHUB_APP_ID', 'TRUE_GITHUB_APP_PRIVATE_KEY'],
+            quoi: 'GitHub App installée sur le dépôt cible (app.yml) : jetons d’installation d’une heure, aucun secret longue durée',
+          },
+          repli: {
+            variable: 'TRUE_GITHUB_WORK_TOKEN',
+            portee: 'jeton à privilèges limités, restreint au seul dépôt cible',
+            droits: ['contents: write', 'pull_requests: write'],
+          },
+          ou: 'Vercel → projet true → Settings → Environment Variables → Production',
+        },
+      });
+    }
+  }
+
+  let contribution = demande.contribution;
+  let cellule = null;
+  let sceneApercu = [];
+  const trace = {
+    intention: String(demande.intention || contribution?.manifest?.intention || '').trim(),
+    projectId: demande.projectId,
+    repo: projet.repo,
+    calls: [],
+    audits: [],
+  };
+  const enregistreAppel = (step) => (entry) => {
+    trace.calls.push({ step, ...entry });
+  };
+  const enregistreAudit = (step, resultat) => {
+    trace.audits.push({
+      step,
+      decision: resultat.decision,
+      lane: resultat.lane,
+      blockers: resultat.blockers || [],
+      issues: resultat.issues || [],
+      reviews: (resultat.reviews || []).map((r) => ({
+        kind: r.kind,
+        model: r.model,
+        criticModel: r.criticModel,
+        decisionModel: r.decisionModel,
+        decision: r.decision,
+        decisionProbability: r.decisionProbability,
+        riskNotes: r.riskNotes || [],
+        reason: r.reason || '',
+      })),
+    });
+  };
+
+  if (!contribution && (!demande.intention || (projet.mode !== 'fragment' && projet.mode !== 'cell'))) {
+    return send(res, 400, {
+      error: 'contribution-manquante',
+      message: 'Envoyez soit une intention libre (intention + cell), soit une contribution '
+        + 'structurée (cell, type, variant, note, interactions, manifest) avec ses fichiers.',
+      format: 'contributions/<x>,<y>.json — voir true.md du projet cible',
+    });
+  }
+
+  if (contribution) {
+    if (!Number.isInteger(contribution?.cell?.x) || !Number.isInteger(contribution?.cell?.y)) {
+      return send(res, 400, {
+        error: 'contribution-manquante',
+        message: 'Envoyez soit une intention libre (intention + cell), soit une contribution '
+          + 'structurée (cell, type, variant, note, interactions, manifest) avec ses fichiers.',
+        format: 'contributions/<x>,<y>.json — voir true.md du projet cible',
+      });
+    }
+    const refus = refusFichiers(contribution.files, cheminPermis);
+    if (refus) return send(res, 400, refus);
+  }
+
+  // Source unique des directives projet : le fichier `true.md` à la racine du dépôt cible.
+  // On n'accepte jamais de directives fournies par le client ou par une autre source.
+  let directives;
+  try {
+    directives = await chargeDirectives({ repo: projet.repo, token: jeton });
+  } catch (error) {
+    if (error.code === 'missing-true-md') {
+      return send(res, 422, {
+        error: 'missing-true-md',
+        decision: 'rejected',
+        failClosed: true,
+        message: 'Ce projet n’a pas de fichier true.md à sa racine : TRUE refuse la contribution faute de directives projet.',
+      });
+    }
+    if (error.code === 'invalid-true-md') {
+      return send(res, 422, {
+        error: 'invalid-true-md',
+        decision: 'rejected',
+        failClosed: true,
+        missing: error.manquants || [],
+        message: error.message,
+      });
+    }
+    return send(res, 502, {
+      error: 'directives-unavailable',
+      decision: 'rejected',
+      failClosed: true,
+      message: `Impossible de lire les directives true.md du projet : ${error.message}`,
+    });
+  }
+
+  if (!contribution && demande.intention) {
+    const contexte = demande.context && typeof demande.context === 'object' ? demande.context : {};
+
+    // ÉTAPE 1 — audit du prompt seul contre les règles TRUE et le fichier true.md du projet,
+    // avant d'écrire quoi que ce soit. Un refus ici arrête tout.
+    try {
+      // Le prompt seul : un fichier « texte » d'une ligne sert de porteur à la modération.
+      // (Sans fichier, la voie est dite « review » faute de matière à revoir et le verdict
+      //  sort « no-review » : le prompt serait refusé pour une raison technique.)
+      const textePrompt = JSON.stringify({ intention: String(demande.intention).slice(0, 600) });
+      const auditPrompt = await reviewContribution(
+        {
+          operation: 'add',
+          author: 'contributeur-web',
+          manifest: {
+            permissions: ['draw'],
+            files: ['prompt.json'],
+            texts: [textePrompt],
+            intent: String(demande.intention).slice(0, 600),
+          },
+          files: [{ path: 'prompt.json', content: textePrompt }],
+        },
+        { policy: politique, openRouterKey: cle, directives, auditMode: 'prompt', onCall: enregistreAppel('audit-prompt') },
+      );
+      enregistreAudit('audit-prompt', auditPrompt);
+      if (auditPrompt.decision !== 'approved') {
+        return send(res, 200, {
+          step: 'prompt-audit',
+          decision: auditPrompt.decision,
+          lane: auditPrompt.lane,
+          cost: auditPrompt.cost,
+          blockers: auditPrompt.blockers,
+          issues: auditPrompt.issues,
+          reviews: (auditPrompt.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
+          errors: erreursAuditPubliques(auditPrompt.errors),
+          directivesSource: directives.source,
+          trace,
+          message: motifRefus(auditPrompt),
+        });
+      }
+    } catch {
+      return send(res, 400, { error: 'prompt-audit-failed', message: ECHEC_AUDIT, failClosed: true });
+    }
+
+    if (projet.mode === 'fragment') {
+      let jetonLecture = jeton;
+      if (!jetonLecture) {
+        try {
+          jetonLecture = (await jetonPour(projet.repo))?.jeton || null;
+        } catch {
+          jetonLecture = null;
+        }
+      }
+      const existants = await lireContributionsActives({
+        repo: projet.repo,
+        token: jetonLecture,
+        garderComplet: estApercu,
+      });
+      let fragmentActuel = null;
+      if (Array.isArray(demande.previousContribution?.files)) {
+        const htmlPrev = demande.previousContribution.files.find((f) => typeof f?.path === 'string' && f.path.endsWith('.html'));
+        const cssPrev = demande.previousContribution.files.find((f) => typeof f?.path === 'string' && f.path.endsWith('.css'));
+        if (htmlPrev?.content || cssPrev?.content) {
+          fragmentActuel = {
+            name: demande.previousContribution.manifest?.adds || '',
+            html: htmlPrev?.content || '',
+            css: cssPrev?.content || '',
+          };
+        }
+      }
+      let fragment;
+      try {
+        fragment = await genereFragment({
+          intention: demande.intention,
+          cle,
+          contexte,
+          existants,
+          directives,
+          fragmentActuel,
+          onCall: enregistreAppel('generation'),
+        });
+      } catch (error) {
+        return send(res, 422, {
+          error: 'generation-failed',
+          trace,
+          message: `Impossible de construire la contribution : ${error.message}`,
+        });
+      }
+      if (estApercu) {
+        const remplaces = new Set(Array.isArray(fragment.supersedes) ? fragment.supersedes : []);
+        sceneApercu = existants
+          .filter((item) => !remplaces.has(item.slug))
+          .map((item) => ({
+            slug: item.slug,
+            name: item.name,
+            html: item.htmlComplet ?? item.html ?? '',
+            css: item.cssComplet ?? item.css ?? '',
+          }));
+      }
+      const suffixe = Math.random().toString(16).slice(2, 6);
+      const baseFinale = `contributions/${slugifie(fragment.name) || 'contribution'}-${suffixe}`;
+      const meta = {
+        name: fragment.name,
+        createdAt: new Date().toISOString(),
+        ...(contexte.cell ? { cell: contexte.cell } : {}),
+        scope: contexte.scope === 'world' ? 'world' : 'cell',
+        author: 'contributeur-web',
+        note: String(demande.intention).slice(0, 240),
+        ...(fragment.buildsOn?.length ? { buildsOn: fragment.buildsOn } : {}),
+        ...(fragment.supersedes?.length ? { supersedes: fragment.supersedes } : {}),
+      };
+      const fichiers = [
+        { path: `${baseFinale}.html`, content: `${fragment.html}\n` },
+        { path: `${baseFinale}.css`, content: `/* ${fragment.name} */\n${fragment.css}\n` },
+        { path: `${baseFinale}.json`, content: `${JSON.stringify(meta, null, 2)}\n` },
+      ];
+      contribution = {
+        operation: 'add',
+        author: 'contributeur-web',
+        cell: contexte.cell || { x: 0, y: 0 },
+        files: fichiers,
+        manifest: {
+          adds: fragment.name,
+          permissions: ['draw'],
+          files: fichiers.map((f) => f.path),
+          texts: [fragment.name, meta.note],
+          model: 'deepseek/deepseek-v4.1-flash-1214',
+          intention: String(demande.intention).slice(0, 240),
+          ...(fragment.buildsOn?.length ? { buildsOn: fragment.buildsOn } : {}),
+          ...(fragment.supersedes?.length ? { supersedes: fragment.supersedes } : {}),
+        },
+      };
+    }
+
+    if (projet.mode === 'cell') {
+      try {
+        cellule = await genereCase({
+          intention: demande.intention,
+          cle,
+          contexte,
+          directives,
+          onCall: enregistreAppel('generation'),
+        });
+      } catch (error) {
+        return send(res, 422, {
+          error: 'generation-failed',
+          trace,
+          message: `Impossible de construire la contribution : ${error.message}`,
+          note: 'Reformulez votre intention, ou fournissez directement le JSON de la contribution.',
+        });
+      }
+      const cell = contexte.cell || {};
+      const destination = Number.isInteger(cell.x) && Number.isInteger(cell.y)
+        ? cheminContribution(cell)
+        : `contributions/${Date.now().toString(36)}.json`;
+      const fichier = {
+        ...(contexte.cell ? { cell: contexte.cell } : {}),
+        type: cellule.type,
+        variant: cellule.variant,
+        details: cellule.details || [],
+        note: cellule.note,
+        interactions: cellule.interactions,
+        author: 'contributeur-web',
+        context: contexte,
+        manifest: {
+          adds: cellule.note ? cellule.note.slice(0, 120) : `une contribution ${cellule.type}`,
+          permissions: ['draw'],
+          files: [destination],
+          texts: [cellule.note, ...cellule.interactions.filter((i) => i.text).map((i) => i.text)],
+          model: 'deepseek/deepseek-v4.1-flash-1214',
+          intention: String(demande.intention).slice(0, 240),
+        },
+      };
+      contribution = {
+        ...fichier,
+        files: [{ path: destination, content: JSON.stringify(fichier, null, 2) }],
+      };
+    }
+  }
+
+  if (!Number.isInteger(contribution?.cell?.x) || !Number.isInteger(contribution?.cell?.y)) {
+    return send(res, 400, {
+      error: 'contribution-manquante',
+      message: 'Envoyez soit une intention libre (intention + cell), soit une contribution '
+        + 'structurée (cell, type, variant, note, interactions, manifest) avec ses fichiers.',
+      format: 'contributions/<x>,<y>.json — voir true.md du projet cible',
+    });
+  }
+
+  try {
+    const refus = refusFichiers(contribution.files, cheminPermis);
+    if (refus) return send(res, 400, refus);
+    const verdict = await reviewContribution(contribution, {
+      policy: politique,
+      openRouterKey: cle,
+      directives,
+      auditMode: 'contribution',
+      onCall: enregistreAppel('audit-contribution'),
+    });
+    enregistreAudit('audit-contribution', verdict);
+
+    if (verdict.decision !== 'approved') {
+      return send(res, 200, {
+        decision: verdict.decision,
+        lane: verdict.lane,
+        cost: verdict.cost,
+        blockers: verdict.blockers,
+        issues: verdict.issues,
+        reviews: (verdict.reviews || []).map((r) => ({ kind: r.kind, decision: r.decision, reason: (r.reason || '').slice(0, 300) })),
+        errors: erreursAuditPubliques(verdict.errors),
+        directivesSource: directives.source,
+        trace,
+        message: motifRefus(verdict),
+      });
+    }
+
+    if (estApercu) {
+      return send(res, 200, {
+        preview: true,
+        decision: verdict.decision,
+        lane: verdict.lane,
+        cost: verdict.cost,
+        contribution,
+        scene: sceneApercu,
+        cellule,
+        directivesSource: directives.source,
+        trace,
+        message: 'Aperçu prêt : vérifiez le rendu puis confirmez ou annulez l’ajout.',
+      });
+    }
+
+    const fusionAutorisee = typeof directives.fusionAuto === 'boolean'
+      ? directives.fusionAuto
+      : projet.publication === 'merge-green';
+    const resultat = await ouvreEtFusionne({
+      repo: projet.repo,
+      contribution,
+      verdict,
+      token: jeton,
+      cheminPermis,
+      fusionAuto: fusionAutorisee && process.env.TRUE_AUTO_MERGE !== 'non',
+    });
+
+    return send(res, 200, {
+      decision: verdict.decision,
+      lane: verdict.lane,
+      cost: verdict.cost,
+      pullRequest: resultat.pullRequest,
+      fichier: resultat.fichier,
+      cellule,
+      ...(contribution.manifest?.buildsOn?.length ? { buildsOn: contribution.manifest.buildsOn } : {}),
+      ...(contribution.manifest?.supersedes?.length ? { supersedes: contribution.manifest.supersedes } : {}),
+      fusionnee: resultat.fusionnee,
+      motif: resultat.motif,
+      authentification: authentification.voie,
+      directivesSource: directives.source,
+      trace,
+      message: resultat.fusionnee
+        ? 'Contribution vérifiée par TRUE : pull request créée puis fusionnée.'
+        : 'Contribution vérifiée : pull request créée, en attente de relecture humaine.',
+    });
+  } catch (error) {
+    return send(res, 400, {
+      error: 'work-failed',
+      message: error.message,
+      decision: 'rejected',
+      failClosed: true,
+    });
+  }
+}

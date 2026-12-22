@@ -1,0 +1,862 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { parseDirectives } from '../src/directives.js';
+
+const connectEmbed = readFileSync(new URL('../public/connect.js', import.meta.url), 'utf8');
+const connectPage = readFileSync(new URL('../public/connect.html', import.meta.url), 'utf8');
+const connectPageScript = readFileSync(new URL('../public/connect-page.js', import.meta.url), 'utf8');
+const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const configuratorScript = readFileSync(new URL('../public/true-configurator.js', import.meta.url), 'utf8');
+
+test('le snippet embarqué ouvre une fenêtre TRUE au lieu de saisir la clé sur le site hôte', () => {
+  assert.match(connectEmbed, /window\.open/);
+  assert.match(connectEmbed, /connect\.html\?\$\{params\}/);
+  assert.match(connectEmbed, /getAttribute\('project'\)/);
+  assert.equal(connectEmbed.includes('password'), false);
+  assert.equal(connectEmbed.includes('x-openrouter-key'), false);
+});
+
+test('la fenêtre connect hébergée est compacte, sans texte inutile, avec directives, clé et bouton Work', () => {
+  assert.match(connectEmbed, /width=500,height=460/);
+  assert.match(connectPage, /<h1>Contribute with TRUE Protocol<\/h1>/);
+  assert.equal(/Cette fenêtre est hébergée par TRUE/.test(connectPage), false, 'pas de paragraphe explicatif inutile');
+  assert.equal(/<label[^>]*for="prompt"/.test(connectPage), false, 'pas de libellé Ce que vous voulez construire');
+  assert.match(connectPage, /id="directives-zone"/);
+  assert.match(connectPage, /id="directives-toggle"/);
+  assert.match(connectPage, /id="prompt"/);
+  assert.match(connectPage, /id="work"/);
+  assert.match(connectPageScript, /Connect with OpenRouter/);
+  assert.match(connectPageScript, /'key_label', 'TRUE protocol'/);
+  assert.equal(/save\.textContent = 'Secure'/.test(connectPageScript), false, 'pas de bouton Secure');
+  assert.match(connectPageScript, /options\.hidden = !input\.value\.trim\(\)/);
+  assert.match(connectPageScript, /OpenRouter key secured/);
+  assert.match(connectPageScript, /Cliquer pour modifier la clé/);
+});
+
+test('la home expose le snippet et la présentation du protocole', () => {
+  assert.match(home, /Pay to contribute/);
+  assert.match(home, /TRUE protocol:/);
+  assert.match(home, /Transparent Review,<br>User Evaluation/);
+  assert.match(home, /Ajoutez ce widget à votre projet/);
+  assert.match(home, /<true-connect demo="true"><\/true-connect>/);
+  assert.equal(/publictest_true/.test(home), false, 'la home ne doit pas exposer le dépôt de test dans le widget');
+  assert.match(home, /Configurer votre true\.md/);
+  assert.match(home, /id="true-config-modal"/);
+  assert.match(home, /true-connect repo="https:\/\/github\.com\/VOTRE_COMPTE\/VOTRE_REPO"/);
+  assert.match(home, /Activer TRUE sur votre projet/);
+  assert.match(home, /Fusion automatique : oui/);
+  assert.match(home, /Autorisez l’application GitHub TRUE sur votre dépôt/);
+  assert.match(home, /github-icon/);
+  assert.equal(/Essayer la démo/.test(home), false);
+  assert.equal(/Preview intégration/.test(home), false);
+  assert.equal(/Le bouton TRUE pour votre projet/.test(home), false);
+  assert.match(home, /Comment ça marche/);
+  assert.match(home, /vérification simple/);
+  assert.match(home, /vérification poussée/);
+  assert.match(home, /jetons OpenRouter/);
+});
+
+test('la home raconte le code de la route et le coût pour les malveillants', () => {
+  assert.match(home, /Ajoutez TRUE à votre projet pour permettre à n'importe qui d'y contribuer en payant lui même son audit/);
+  assert.equal(/Le contributeur paie pour vous l'audit de sécurité de son apport/.test(home), false);
+  assert.match(home, /prompt → vérification ❌/);
+  assert.match(home, /vérification → production → vérification → publication ✅/);
+  assert.match(home, /Si une des vérifications échoue ou que la production n'arrive pas à accomplir la tâche, la contribution est rejetée/);
+  assert.match(home, /vérification à l'input ET à l'output/);
+  assert.match(home, /code de la route pour les agents IA/);
+  assert.match(home, /méta-vérifier votre apport/);
+  assert.match(home, /vérification faible/);
+  assert.match(home, /méta-vérification forte/);
+  assert.match(home, /payé plusieurs fois pour finir par se faire rejeter et red flag/);
+  assert.match(home, /Gemini Decision et DeepSeek V4\.1 Flash \(1214\)/);
+  assert.match(home, /class="hero-topbar"/);
+  assert.equal(/leaderboard/.test(home), false);
+  assert.equal(/Utilisez TRUE anonymement/.test(home), false);
+  assert.equal(/<section class="cards">/.test(home), false);
+  assert.match(home, /<footer class="site-footer">/);
+});
+
+test('la home propose d’installer l’app GitHub TRUE dans les étapes et le pied de page', () => {
+  const installation = /<a href="https:\/\/github\.com\/apps\/true-vibe-coding\/installations\/new">/;
+  const etapes = home.match(/<ol class="setup-steps">([\s\S]*?)<\/ol>/)?.[1];
+  const pied = home.match(/<nav class="footer-links"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert.match(etapes, installation);
+  assert.match(pied, installation);
+});
+
+test('la clé OpenRouter survit au rechargement dans la session web de l’utilisateur', () => {
+  assert.match(connectPageScript, /sessionStorage\.setItem\(CLE_SESSION/);
+  assert.match(connectPageScript, /sessionStorage\.getItem\(CLE_SESSION\)/);
+  assert.match(connectPageScript, /const CLE_SESSION = 'true\.openrouter\.session'/);
+  assert.match(connectPageScript, /localStorage\.setItem\(CLE_PERSIST/, 'persistance longue seulement en opt-in');
+  assert.match(connectPageScript, /Oublier la clé/, 'l’utilisateur doit pouvoir effacer sa clé');
+  assert.match(connectPageScript, /Se souvenir de la clé sur ce navigateur/);
+  assert.match(connectPageScript, /sk-or-/, 'la clé est validée avant enregistrement');
+});
+
+test('la fenêtre Work est générique : aucun champ de projet, seulement la clé et le prompt', () => {
+  assert.equal(/<input[^>]*id="cell-/.test(connectPage), false, 'aucun champ propre à un projet');
+  assert.equal(/<select/.test(connectPage), false, 'aucun menu déroulant');
+  assert.match(connectPage, /id="ctx-zone"/, 'le contexte du projet est affiché s’il est fourni');
+  assert.match(connectPage, /Ce que vous voulez construire/);
+  assert.match(connectPageScript, /JSON\.stringify\(\{ projectId, protocol: 'TRUE\/0\.1', intention, context: contexte, preview: apercuAvant \}\)/);
+  assert.match(connectPageScript, /repoNormalise\.toLowerCase\(\) === repoHistorique \? 'publictest_true' : repoNormalise/);
+  assert.match(connectEmbed, /getAttribute\('context'\)/, 'le site hôte passe ses données en paramètre');
+});
+
+function renderContext(context) {
+  function element(tag) {
+    return {
+      tag,
+      children: [],
+      get childElementCount() { return this.children.filter((child) => child.tag).length; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener() {},
+    };
+  }
+  const ids = new Map(['repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state']
+    .map((id) => [id, element('div')]));
+  const zone = ids.get('ctx-zone');
+  Object.defineProperty(zone, 'innerHTML', {
+    set() { assert.fail('Le contexte ne doit pas être interprété comme du HTML'); },
+  });
+  const search = new URLSearchParams({ ctx: JSON.stringify(context) }).toString();
+  runInNewContext(connectPageScript, {
+    URLSearchParams,
+    window: {
+      location: { search },
+      sessionStorage: { getItem: () => null },
+      localStorage: { getItem: () => 'sk-or-test-placeholder' },
+    },
+    document: {
+      getElementById: (id) => ids.get(id),
+      createElement: element,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+  return zone;
+}
+
+test('les noms et valeurs du contexte hôte restent du texte avec une clé mémorisée', () => {
+  const label = '<em>champ</em>';
+  const value = '<script>texte</script>';
+  const zone = renderContext({
+    cell: { name: value, [label]: '<img>', empty: '' },
+    [label]: value,
+    description: { note: value },
+    constructor: 'texte',
+    path: '/masqué',
+    absent: null,
+  });
+  assert.equal(zone.hidden, false);
+  const [title, chips] = zone.children;
+  assert.equal(title.className, 'ctx-title');
+  assert.equal(chips.className, 'ctx-chips');
+  const rows = chips.children.map(({ tag, children: [heading, text] }) => {
+    assert.equal(tag, 'span');
+    assert.equal(heading.tag, 'b');
+    assert.equal(text.tag, undefined);
+    return [heading.textContent, text.textContent];
+  });
+  assert.deepEqual(rows, [
+    ['nom', ` ${value}`],
+    [label, ' <img>'],
+    [label, ` ${value}`],
+    ['description', ` ${JSON.stringify({ note: value })}`],
+    ['constructor', ' texte'],
+  ]);
+});
+
+test('le contexte reste masqué si aucun champ ne doit être affiché', () => {
+  const zone = renderContext({ cell: { name: '' }, path: '/masqué', absent: null });
+  assert.equal(zone.hidden, true);
+  assert.deepEqual(zone.children, []);
+});
+
+test('le manifeste de GitHub App demande les droits d’écriture nécessaires aux PR', () => {
+  const manifeste = readFileSync(new URL('../app.yml', import.meta.url), 'utf8');
+  assert.match(manifeste, /contents: write/);
+  assert.match(manifeste, /pull_requests: write/);
+  assert.match(manifeste, /true-lemon\.vercel\.app/);
+});
+
+test('après une fusion, la fenêtre TRUE prévient la page hôte, désactive le bouton et se ferme', () => {
+  assert.match(connectPageScript, /postMessage\(\{ type: 'true:merged'/);
+  assert.match(connectPageScript, /window\.close\(\)/);
+  assert.match(connectPageScript, /workButton\.disabled = true/);
+  assert.match(connectPage, /id="history-toggle"/);
+  assert.match(connectPage, /id="history-zone"/);
+  assert.match(connectEmbed, /addEventListener\('message'/);
+  assert.match(connectEmbed, /data\.type === 'true:merged'/);
+  assert.match(connectEmbed, /window\.location\.reload\(\)/);
+  assert.equal(/noopener/.test(connectEmbed), false, 'sans noopener, sinon la fenêtre ne peut pas répondre');
+});
+
+test('le bouton dit « Contribuer », pas « Connect »', () => {
+  assert.match(connectEmbed, /Contribuer avec TRUE protocol/);
+  assert.equal(/Connect with TRUE protocol/.test(connectEmbed), false);
+});
+
+test('la fenêtre reste concise et sans doublon', () => {
+  assert.match(connectPageScript, /Construction et audit…/);
+  assert.equal(/vérification TRUE puis pull request/.test(connectPageScript), false);
+  assert.equal(/TRUE audite et valide\./.test(connectPage), false);
+});
+
+test('la permissivité apparaît après le PEGI avec la couleur de son niveau', async () => {
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  for (const [permissivite, libelle, couleur] of [
+    ['yolo', 'YOLO', '#86efac'],
+    ['modere', 'Modéré', '#fdba74'],
+    ['strict', 'Strict', '#fca5a5'],
+  ]) {
+    const element = () => ({
+      children: [],
+      get childElementCount() { return this.children.length; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener() {},
+    });
+    const ids = new Map(['repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'directives-zone', 'directives-summary',
+      'directives-badges', 'directives-details'].map((id) => [id, element()]));
+    runInNewContext(connectPageScript, {
+      URLSearchParams,
+      fetch: async () => ({ ok: true, json: async () => ({ pegi: 7, permissivite }) }),
+      window: {
+        location: { search: '?project=publictest_true' },
+        localStorage: { getItem: () => null },
+        sessionStorage: { getItem: () => 'sk-or-test-placeholder' },
+      },
+      document: {
+        getElementById: (id) => ids.get(id),
+        createElement: element,
+        createTextNode: (textContent) => ({ textContent }),
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const [pegi, badge] = ids.get('directives-badges').children;
+    assert.equal(pegi.textContent, 'PEGI 7+');
+    assert.equal(badge.textContent, libelle);
+    assert.equal(badge.className, `permissivite-badge ${permissivite}`);
+    assert.ok(css.includes(`.permissivite-badge.${permissivite} { background: ${couleur}; }`));
+  }
+});
+
+test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async (t) => {
+  assert.match(connectPage, /<input id="preview-mode" type="checkbox" checked>/);
+  assert.match(connectPage, /id="preview-zone"/);
+  assert.match(connectPage, /frame-src blob:/);
+
+  function element(tag) {
+    const listeners = new Map();
+    const attrs = new Map();
+    return {
+      tag,
+      children: [],
+      attributes: attrs,
+      hidden: false,
+      disabled: false,
+      checked: false,
+      value: '',
+      textContent: '',
+      className: '',
+      get childElementCount() { return this.children.filter((child) => child.tag).length; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      setAttribute(name, value) { attrs.set(name, String(value)); },
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      async trigger(type) {
+        const fn = listeners.get(type);
+        if (fn) return fn({ type });
+      },
+      focus() {},
+      scrollIntoView() {},
+    };
+  }
+
+  function findById(root, id) {
+    if (!root || !root.children) return null;
+    for (const child of root.children) {
+      if (child.id === id) return child;
+      const nested = findById(child, id);
+      if (nested) return nested;
+    }
+    return null;
+  }
+
+  const ids = new Map([
+    'repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state',
+    'preview-mode', 'preview-mode-label', 'preview-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, element('div')]));
+  ids.get('preview-mode').checked = true;
+  ids.get('preview-zone').hidden = true;
+  ids.get('directives-zone').hidden = true;
+  ids.get('directives-details').hidden = true;
+  ids.get('prompt').value = 'Ajoute des étoiles';
+
+  const appelsFetch = [];
+  const blobsRevoques = [];
+  const messagesParent = [];
+  let fenetreFermee = false;
+  let blobCompteur = 0;
+  let refus;
+
+  const contributionApercu = {
+    cell: { x: 0, y: 0 },
+    manifest: { adds: 'Ciel étoilé' },
+    files: [
+      { path: 'contributions/ciel-etoile-a1b2.html', content: '<div class="ciel"></div>' },
+      { path: 'contributions/ciel-etoile-a1b2.css', content: '.ciel { background: #000; }' },
+      { path: 'contributions/ciel-etoile-a1b2.json', content: '{"name":"Ciel étoilé"}' },
+    ],
+  };
+
+  runInNewContext(connectPageScript, {
+    URLSearchParams,
+    Blob: class FakeBlob {
+      constructor(parts, opts) { this.parts = parts; this.type = opts?.type; }
+    },
+    URL: {
+      createObjectURL(blob) { blobCompteur += 1; return `blob:preview-${blobCompteur}`; },
+      revokeObjectURL(url) { blobsRevoques.push(url); },
+    },
+    setTimeout(fn) { fn(); },
+    fetch: async (url, options = {}) => {
+      if (String(url).startsWith('/api/directives')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            projectId: 'publictest_true',
+            repo: 'trigorstudio/publictest_true',
+            titre: 'Page noire',
+            directivePrincipale: 'Une page noire collaborative pour des ajouts HTML/CSS.',
+            pegi: 7,
+            drapeaux: [
+              { id: 'grossierete', libelle: 'Grossièretés', autorise: false },
+              { id: 'violence', libelle: 'Violence', autorise: false },
+            ],
+            details: {
+              nature: 'Une page noire collaborative.',
+              primordiales: '- On ajoute, on ne supprime pas.',
+              secondaires: '- Privilégier des créations légères.',
+              interdictions: '- Aucun script.',
+            },
+          }),
+        };
+      }
+      const body = JSON.parse(options.body);
+      appelsFetch.push({ url, body });
+      if (refus) return { ok: true, status: 200, json: async () => refus };
+      if (body.preview) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            preview: true,
+            decision: 'approved',
+            lane: 'green',
+            contribution: contributionApercu,
+            scene: [{ slug: 'ciel', name: 'ciel', html: '<div class="stars"></div>', css: '.stars{background:#112}' }],
+            message: 'Aperçu prêt',
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          decision: 'approved',
+          lane: 'green',
+          fusionnee: true,
+          pullRequest: { numero: 12, url: 'https://github.com/trigorstudio/publictest_true/pull/12' },
+        }),
+      };
+    },
+    window: {
+      location: { search: '?project=publictest_true' },
+      sessionStorage: { getItem: () => 'sk-or-test-key-123456' },
+      localStorage: { getItem: () => null },
+      opener: { postMessage: (msg) => messagesParent.push(msg) },
+      close: () => { fenetreFermee = true; },
+      addEventListener() {},
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || findById(ids.get('preview-zone'), id),
+      createElement: element,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+
+  // Directives chargées en 1 ligne + PEGI/drapeaux + panneau dépliable
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ids.get('directives-zone').hidden, false);
+  assert.equal(ids.get('directives-summary').textContent, 'Une page noire collaborative pour des ajouts HTML/CSS.');
+  assert.equal(ids.get('directives-badges').children[0].textContent, 'PEGI 7+');
+  assert.equal(ids.get('directives-badges').children[1].textContent, '0/2 drapeaux autorisés');
+  assert.equal(ids.get('directives-details').hidden, true);
+  await ids.get('directives-toggle').trigger('click');
+  assert.equal(ids.get('directives-details').hidden, false);
+  assert.equal(ids.get('directives-toggle').attributes.get('aria-expanded'), 'true');
+  await ids.get('directives-toggle').trigger('click');
+  assert.equal(ids.get('directives-details').hidden, true);
+
+  // Par défaut : aperçu avant ajout
+  assert.equal(ids.get('preview-mode-label').textContent, 'Aperçu avant ajout');
+  assert.equal(ids.get('work').textContent, 'Voir l’aperçu');
+
+  // 1) Génération de l'aperçu : la fenêtre ne se ferme pas et affiche l'iframe sandboxée avec la scène existante + l'ajout
+  assert.match(connectPage, /style-src 'self' 'unsafe-inline'/);
+  assert.match(connectPage, /img-src 'self' data:/);
+  await ids.get('work').trigger('click');
+  assert.equal(appelsFetch.length, 1);
+  assert.equal(appelsFetch[0].body.preview, true);
+  assert.equal(fenetreFermee, false);
+  assert.equal(ids.get('preview-zone').hidden, false);
+  const stage = ids.get('preview-zone').children.find((child) => child.className === 'preview-stage');
+  assert.ok(stage, 'un conteneur .preview-stage doit envelopper l’iframe');
+  const iframe = stage.children.find((child) => child.tag === 'iframe');
+  assert.ok(iframe, 'une iframe d’aperçu doit être rendue');
+  assert.equal(iframe.attributes.get('sandbox'), '');
+  assert.match(iframe.srcdoc, /class="stars"/);
+  assert.match(iframe.srcdoc, /\.contrib-scene-0 \.stars/);
+  assert.match(iframe.srcdoc, /class="ciel"/);
+  assert.match(iframe.srcdoc, /\.contrib-nouvelle \.ciel/);
+
+  // 2) Annulation : masque la preview
+  const cancelBtn = findById(ids.get('preview-zone'), 'cancel-preview');
+  assert.ok(cancelBtn);
+  await cancelBtn.trigger('click');
+  assert.equal(ids.get('preview-zone').hidden, true);
+  assert.equal(fenetreFermee, false);
+
+  // 3) Nouvel aperçu, bouton Modifier (reprompt avec previousContribution), puis confirmation :
+  //    publie la contribution, désactive le bouton Voir l'aperçu et ferme la fenêtre
+  await ids.get('work').trigger('click');
+  const modifyBtn = findById(ids.get('preview-zone'), 'modify-preview');
+  const editBox = findById(ids.get('preview-zone'), 'preview-edit-box');
+  const editInput = findById(ids.get('preview-zone'), 'modify-prompt');
+  const applyModifyBtn = findById(ids.get('preview-zone'), 'apply-modify');
+  assert.ok(modifyBtn, 'un bouton Modifier doit être à côté de Confirmer');
+  assert.equal(editBox.hidden, true);
+  await modifyBtn.trigger('click');
+  assert.equal(editBox.hidden, false);
+  editInput.value = 'Rends le soleil plus brillant';
+  await applyModifyBtn.trigger('click');
+  assert.equal(appelsFetch.length, 3);
+  assert.equal(appelsFetch[2].body.preview, true);
+  assert.equal(appelsFetch[2].body.intention, 'Rends le soleil plus brillant');
+  assert.deepEqual(appelsFetch[2].body.previousContribution, contributionApercu);
+
+  const confirmBtn = findById(ids.get('preview-zone'), 'confirm-work');
+  assert.ok(confirmBtn);
+  await confirmBtn.trigger('click');
+  assert.equal(appelsFetch.length, 4);
+  assert.equal(appelsFetch[3].body.preview, false);
+  assert.deepEqual(appelsFetch[3].body.contribution, contributionApercu);
+  assert.equal(ids.get('work').disabled, true, 'le bouton Voir l’aperçu reste désactivé après validation');
+  assert.equal(fenetreFermee, true, 'la fenêtre se ferme après validation et fusion');
+  assert.equal(messagesParent.length, 1);
+  assert.equal(messagesParent[0].type, 'true:merged');
+
+  // 4) Bascule en mode ajout automatique : envoie preview: false directement sans fermer la fenêtre
+  fenetreFermee = false;
+  ids.get('preview-mode').checked = false;
+  await ids.get('preview-mode').trigger('change');
+  assert.equal(ids.get('preview-mode-label').textContent, 'Ajout automatique');
+  assert.equal(ids.get('work').textContent, 'Work');
+  await ids.get('work').trigger('click');
+  assert.equal(appelsFetch.length, 5);
+  assert.equal(appelsFetch[4].body.preview, false);
+  assert.equal(fenetreFermee, true);
+
+  const status = ids.get('status');
+  Object.defineProperty(status, 'innerHTML', {
+    set() { assert.fail('Le motif de refus doit rester du texte brut'); },
+  });
+  await t.test('un refus d’audit du prompt s’affiche en rouge sans aperçu', async () => {
+    ids.get('preview-mode').checked = true;
+    await ids.get('preview-mode').trigger('change');
+    refus = { decision: 'rejected', step: 'prompt-audit', preview: true, contribution: contributionApercu,
+      message: 'Le projet interdit les liens vers <exemple.test>.' };
+    await ids.get('work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, refus.message);
+    assert.equal(ids.get('preview-zone').hidden, true);
+  });
+
+  await t.test('un échec d’audit à la confirmation s’affiche en rouge et ne ferme pas la fenêtre', async () => {
+    refus = null;
+    fenetreFermee = false;
+    await ids.get('work').trigger('click');
+    refus = { decision: 'rejected', message: 'Le service d’audit n’a pas répondu de façon exploitable, réessayez.' };
+    await findById(ids.get('preview-zone'), 'confirm-work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, refus.message);
+    assert.equal(fenetreFermee, false);
+  });
+
+  await t.test('un refus sans motif affiche une seule phrase de repli en rouge', async () => {
+    refus = { decision: 'rejected' };
+    await ids.get('work').trigger('click');
+    assert.equal(status.className, 'status error');
+    assert.equal(status.textContent, 'L’audit n’a pas validé la demande.');
+  });
+});
+
+test('retour OpenRouter OAuth restaure le projet et le prompt même si callback_url perd ses paramètres', async () => {
+  const storage = new Map([
+    ['true.openrouter.pkce.verifier', 'v'.repeat(43)],
+    ['true.openrouter.pkce.method', 'S256'],
+    ['true.openrouter.pkce.return', JSON.stringify({ search: '?repo=trigorstudio%2Fpublictest_true', prompt: 'ciel étoilé' })],
+  ]);
+  const mockStore = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
+  function makeEl(tag) {
+    return {
+      tag,
+      children: [],
+      attributes: new Map(),
+      hidden: false,
+      value: '',
+      textContent: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener() {},
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      focus() {},
+    };
+  }
+  const ids = new Map([
+    'repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state',
+    'preview-mode', 'preview-mode-label', 'preview-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, makeEl('div')]));
+  ids.get('preview-mode').checked = true;
+
+  let replacedUrl = '';
+  let authCall = null;
+  runInNewContext(connectPageScript, {
+    URL,
+    URLSearchParams,
+    fetch: async (url, opts) => {
+      if (url === '/api/openrouter-auth') {
+        authCall = JSON.parse(opts.body);
+        return { ok: true, json: async () => ({ key: 'sk-or-v1-restored-oauth' }) };
+      }
+      return { ok: false, json: async () => ({}) };
+    },
+    window: {
+      location: { href: 'https://true-lemon.vercel.app/connect.html?code=cb-123', search: '?code=cb-123' },
+      history: { replaceState: (_s, _t, u) => { replacedUrl = u; } },
+      sessionStorage: mockStore,
+      localStorage: mockStore,
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || null,
+      createElement: makeEl,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(ids.get('repo').textContent, 'trigorstudio/publictest_true');
+  assert.equal(ids.get('prompt').value, 'ciel étoilé');
+  assert.equal(authCall.code, 'cb-123');
+  assert.equal(storage.get('true.openrouter.persist'), 'sk-or-v1-restored-oauth');
+  assert.match(replacedUrl, /repo=trigorstudio%2Fpublictest_true/);
+  assert.equal(replacedUrl.includes('code='), false);
+});
+
+test('un loader TRUE protocol reste affiché jusqu’au chargement des directives puis affiche toute la fenêtre d’un coup', async () => {
+  assert.match(connectPage, /id="connect-loader"/);
+  assert.match(connectPage, /id="connect-content" hidden/);
+  assert.match(connectPage, /Préparation de la session/);
+
+  function makeEl(tag) {
+    return {
+      tag,
+      children: [],
+      attributes: new Map(),
+      hidden: false,
+      value: '',
+      textContent: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener() {},
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      focus() {},
+    };
+  }
+  const ids = new Map([
+    'connect-loader', 'connect-content',
+    'repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'ctx-state',
+    'preview-mode', 'preview-mode-label', 'preview-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, makeEl('div')]));
+  ids.get('connect-content').hidden = true;
+  ids.get('directives-zone').hidden = true;
+
+  let resolveDirectives;
+  runInNewContext(connectPageScript, {
+    URL,
+    URLSearchParams,
+    fetch: () => new Promise((resolve) => { resolveDirectives = resolve; }),
+    window: {
+      location: { href: 'https://true-lemon.vercel.app/connect.html?project=publictest_true', search: '?project=publictest_true' },
+      sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || null,
+      createElement: makeEl,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+
+  // Pendant le chargement : loader visible, contenu masqué
+  assert.equal(ids.get('connect-loader').hidden, false);
+  assert.equal(ids.get('connect-content').hidden, true);
+
+  resolveDirectives({
+    ok: true,
+    json: async () => ({
+      directivePrincipale: 'Page noire collaborative.',
+      pegi: 7,
+      drapeaux: [],
+      details: { nature: 'Page noire collaborative.', primordiales: '', secondaires: '', interdictions: '' },
+    }),
+  });
+  await new Promise((r) => setTimeout(r, 10));
+
+  // Après chargement : loader masqué, contenu + directives visibles ensemble
+  assert.equal(ids.get('connect-loader').hidden, true);
+  assert.equal(ids.get('connect-content').hidden, false);
+  assert.equal(ids.get('directives-zone').hidden, false);
+});
+
+test('le bouton Historique enregistre le prompt complet, la vérification et les appels IA payés', async () => {
+  function makeEl(tag) {
+    return {
+      tag,
+      children: [],
+      attributes: new Map(),
+      listeners: new Map(),
+      hidden: false,
+      checked: false,
+      value: '',
+      textContent: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(type, fn) { this.listeners.set(type, fn); },
+      async trigger(type) { const fn = this.listeners.get(type); if (fn) return fn(); },
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      focus() {},
+    };
+  }
+  function collectText(node) {
+    if (!node) return '';
+    return [node.textContent || '', ...(node.children || []).map(collectText)].join('\n');
+  }
+
+  const ids = new Map([
+    'connect-loader', 'connect-content', 'repo', 'key-zone', 'prompt', 'work', 'status',
+    'ctx-zone', 'ctx-state', 'preview-mode', 'preview-mode-label', 'preview-zone',
+    'history-toggle', 'history-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, makeEl('div')]));
+  ids.get('preview-mode').checked = false;
+  ids.get('history-zone').hidden = true;
+  ids.get('prompt').value = 'Ajoute une comète bleue brillante';
+
+  const localStore = new Map([['true.openrouter.persist', 'sk-or-test-key-999999']]);
+  runInNewContext(connectPageScript, {
+    URL,
+    URLSearchParams,
+    fetch: async (url) => {
+      if (String(url).startsWith('/api/directives')) {
+        return { ok: true, json: async () => ({ directivePrincipale: 'Page noire.', pegi: 7, drapeaux: [] }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          decision: 'rejected',
+          lane: 'green',
+          message: 'Prompt refusé pour test.',
+          trace: {
+            intention: 'Ajoute une comète bleue brillante',
+            audits: [{
+              step: 'audit-prompt',
+              decision: 'rejected',
+              lane: 'green',
+              blockers: ['text-moderation:rejected'],
+              reviews: [{ kind: 'text-moderation', decision: 'rejected', decisionProbability: 0.12, reason: 'Raison complète de vérification.' }],
+            }],
+            calls: [{
+              step: 'audit-prompt',
+              kind: 'critic',
+              model: 'deepseek/deepseek-v4.1-flash-1214',
+              messages: [
+                { role: 'system', content: 'Consigne complète de modération' },
+                { role: 'user', content: 'Ajoute une comète bleue brillante' },
+              ],
+              response: '{"decision":"reject","reason":"Raison complète de vérification."}',
+              usage: { prompt_tokens: 120, completion_tokens: 45, total_tokens: 165, cost: 0.00012 },
+            }],
+          },
+        }),
+      };
+    },
+    window: {
+      location: { href: 'https://true-lemon.vercel.app/connect.html?project=publictest_true', search: '?project=publictest_true' },
+      sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      localStorage: {
+        getItem: (k) => localStore.get(k) || null,
+        setItem: (k, v) => localStore.set(k, v),
+        removeItem: (k) => localStore.delete(k),
+      },
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || null,
+      createElement: makeEl,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+
+  await ids.get('work').trigger('click');
+  assert.equal(ids.get('history-toggle').textContent, 'Historique (1)');
+
+  await ids.get('history-toggle').trigger('click');
+  assert.equal(ids.get('history-zone').hidden, false);
+  const rendu = collectText(ids.get('history-zone'));
+  assert.match(rendu, /Ajoute une comète bleue brillante/);
+  assert.match(rendu, /Raison complète de vérification/);
+  assert.match(rendu, /Consigne complète de modération/);
+  assert.match(rendu, /165 tokens/);
+
+  // Chaque appel validé/refusé est un <details> dépliable/repliable
+  const entryDetails = ids.get('history-zone').children.find((c) => c.tag === 'details' && c.className === 'history-entry');
+  assert.ok(entryDetails, 'chaque entrée d’historique doit être repliable (<details>)');
+  assert.ok(entryDetails.children.some((c) => c.tag === 'summary'), 'chaque entrée doit avoir un <summary> cliquable');
+
+  // Le bouton Fermer referme le panneau Historique
+  function findButton(node, label) {
+    if (!node) return null;
+    if (node.tag === 'button' && node.textContent === label) return node;
+    for (const child of (node.children || [])) {
+      const found = findButton(child, label);
+      if (found) return found;
+    }
+    return null;
+  }
+  const closeBtn = findButton(ids.get('history-zone'), 'Fermer');
+  assert.ok(closeBtn, 'le panneau Historique doit avoir un bouton Fermer');
+  await closeBtn.trigger('click');
+  assert.equal(ids.get('history-zone').hidden, true);
+});
+
+test('le configurateur true.md fournit un exemple par drapeau et génère un fichier valide pour parseDirectives', () => {
+  const ctx = { window: {}, module: { exports: {} } };
+  runInNewContext(configuratorScript, ctx);
+  const { DRAPEAUX_CONFIG, genereTrueMd } = ctx.window.TrueConfigurator;
+
+  assert.equal(DRAPEAUX_CONFIG.length, 8);
+  for (const d of DRAPEAUX_CONFIG) {
+    assert.ok(d.exemple && d.exemple.length > 5, `exemple manquant pour ${d.id}`);
+  }
+
+  // Configuration par défaut
+  const mdDefaut = genereTrueMd();
+  const parsedDefaut = parseDirectives(mdDefaut);
+  assert.equal(parsedDefaut.pegi, 7);
+  assert.equal(parsedDefaut.permissivite, 'strict');
+  assert.equal(parsedDefaut.fusionAuto, false);
+
+  // Configuration YOLO + fusion auto + drapeaux cochés + directives personnalisées
+  const mdYolo = genereTrueMd({
+    titre: 'Mon jeu',
+    nature: 'Un monde ouvert coopératif.',
+    pegi: 12,
+    permissivite: 'YOLO',
+    fusionAuto: true,
+    drapeaux: { peur: true, pornographie: true },
+    primordiales: 'Garder le monde ouvert\nRester jouable',
+    secondaires: 'Privilégier le code léger',
+    interdictions: 'Aucune pub',
+  });
+  const parsedYolo = parseDirectives(mdYolo);
+  assert.equal(parsedYolo.pegi, 18, 'pornographie cochée force PEGI 18');
+  assert.equal(parsedYolo.permissivite, 'yolo');
+  assert.equal(parsedYolo.fusionAuto, true);
+  assert.equal(parsedYolo.drapeaux.peur, true);
+  assert.equal(parsedYolo.drapeaux.pornographie, true);
+  assert.equal(parsedYolo.drapeaux.violence, false);
+  assert.match(parsedYolo.primordiales, /Garder le monde ouvert/);
+  assert.match(parsedYolo.secondaires, /Privilégier le code léger/);
+  assert.match(parsedYolo.interdictions, /Aucune pub/);
+});
+
+test('en mode démo (?demo=1), la fenêtre affiche un texte neutre sans charger publictest_true', async () => {
+  function makeEl(tag) {
+    const listeners = new Map();
+    return {
+      tag,
+      className: '',
+      textContent: '',
+      value: '',
+      hidden: false,
+      disabled: false,
+      checked: false,
+      title: '',
+      children: [],
+      attributes: new Map(),
+      append(...nodes) { this.children.push(...nodes); },
+      replaceChildren(...nodes) { this.children = [...nodes]; },
+      setAttribute(k, v) { this.attributes.set(k, v); },
+      addEventListener(type, fn) { listeners.set(type, fn); },
+    };
+  }
+  const ids = new Map([
+    'connect-loader', 'connect-content', 'repo', 'key-zone', 'prompt', 'work', 'status',
+    'ctx-zone', 'ctx-state', 'preview-mode', 'preview-mode-label', 'preview-zone',
+    'history-toggle', 'history-zone',
+    'directives-zone', 'directives-summary', 'directives-badges', 'directives-details', 'directives-toggle',
+  ].map((id) => [id, makeEl('div')]));
+  const store = () => ({ getItem: () => null, setItem() {}, removeItem() {} });
+  let fetchCalled = false;
+  runInNewContext(connectPageScript, {
+    window: {
+      location: { search: '?demo=1', href: 'https://true-lemon.vercel.app/connect.html?demo=1' },
+      sessionStorage: store(),
+      localStorage: store(),
+      history: { replaceState() {} },
+      opener: null,
+      close() {},
+      addEventListener() {},
+    },
+    document: {
+      getElementById: (id) => ids.get(id) || null,
+      createElement: (tag) => makeEl(tag),
+      createTextNode: (t) => ({ textContent: t }),
+      body: { classList: { add() {}, remove() {} } },
+    },
+    fetch: async () => { fetchCalled = true; return { ok: true, json: async () => ({}) }; },
+    URL,
+    URLSearchParams,
+    setTimeout,
+  });
+
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fetchCalled, false, 'ne doit pas charger publictest_true en mode démo');
+  assert.equal(ids.get('directives-zone').hidden, false);
+  assert.equal(ids.get('directives-summary').textContent, 'Les directives de votre projet ici.');
+  assert.equal(ids.get('prompt').value, '');
+});

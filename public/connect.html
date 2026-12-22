@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Contribute with TRUE Protocol</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="connect-page">
+<main class="connect-shell">
+  <div id="connect-loader" class="connect-loader" role="status" aria-live="polite">
+    <div class="connect-spinner" aria-hidden="true"></div>
+    <strong>TRUE protocol</strong>
+    <span>Préparation de la session…</span>
+  </div>
+
+  <div id="connect-content" hidden>
+    <header class="connect-head">
+      <h1>Contribute with TRUE Protocol</h1>
+      <span id="repo" class="repo-badge">projet non configuré</span>
+    </header>
+
+    <section id="directives-zone" class="directives-bar" hidden aria-live="polite">
+      <p id="directives-summary" class="directives-summary"></p>
+      <div class="directives-meta">
+        <div id="directives-badges" class="directives-badges" role="group" aria-label="PEGI, permissivité et drapeaux de contenu"></div>
+        <button id="directives-toggle" class="directives-toggle" type="button" aria-expanded="false">+ Directives</button>
+      </div>
+      <div id="directives-details" class="directives-details" hidden></div>
+    </section>
+
+    <div id="key-zone" class="key-zone"></div>
+
+    <div id="ctx-zone" class="ctx-zone" hidden></div>
+    <p id="ctx-state" class="ctx-state" hidden aria-live="polite"></p>
+
+    <textarea id="prompt" aria-label="Ce que vous voulez construire" placeholder="Décrivez votre ajout…"></textarea>
+
+    <div class="connect-actions">
+      <label class="toggle-switch" for="preview-mode">
+        <input id="preview-mode" type="checkbox" checked>
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span id="preview-mode-label" class="toggle-label">Aperçu avant ajout</span>
+      </label>
+      <div class="connect-actions-right">
+        <button id="history-toggle" class="history-toggle" type="button" aria-expanded="false">Historique</button>
+        <button id="work" class="work-button" type="button">Work</button>
+      </div>
+    </div>
+    <div id="status" class="status" aria-live="polite"></div>
+    <section id="preview-zone" class="preview-zone" hidden aria-live="polite"></section>
+    <section id="history-zone" class="history-zone" hidden aria-live="polite"></section>
+  </div>
+</main>
+<script src="/connect-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# Manifeste de GitHub App — création en un clic depuis
+# https://github.com/settings/apps/new (coller ce contenu dans « Create from manifest »
+# ou renseigner les champs équivalents à la main).
+#
+# Deux façons d'alimenter la variable TRUE_GITHUB_WORK_TOKEN côté Vercel :
+#   1. jeton d'installation de cette App (recommandé : portée limitée au dépôt installé) ;
+#   2. jeton personnel à privilèges limités (fine-grained) restreint au dépôt cible.
+# Dans les deux cas il faut contents:write et pull_requests:write.
+name: TRUE Review
+description: Transparent Review, User-funded Escalation for agent contributions
+url: https://github.com/trigorstudio/true
+hook_attributes:
+  url: https://true-lemon.vercel.app/api/github-webhook
+  active: true
+redirect_url: https://true-lemon.vercel.app/github/callback
+callback_urls:
+  - https://true-lemon.vercel.app/github/callback
+public: true
+default_events:
+  - pull_request
+  - installation
+  - installation_repositories
+default_permissions:
+  checks: write
+  pull_requests: write
+  contents: write
+  metadata: read

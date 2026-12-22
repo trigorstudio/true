@@ -1,0 +1,1166 @@
+(() => {
+  const CLE_SESSION = 'true.openrouter.session';
+  const CLE_PERSIST = 'true.openrouter.persist';
+  const CLE_PKCE_VERIFIER = 'true.openrouter.pkce.verifier';
+  const CLE_PKCE_METHOD = 'true.openrouter.pkce.method';
+  const CLE_PKCE_RETURN = 'true.openrouter.pkce.return';
+  const CLE_HISTORIQUE = 'true.history.v1';
+
+  const params = new URLSearchParams(window.location.search);
+  let promptRestaure = '';
+  if (params.get('code')) {
+    let brut = '';
+    try {
+      brut = window.sessionStorage.getItem(CLE_PKCE_RETURN) || '';
+      window.sessionStorage.removeItem(CLE_PKCE_RETURN);
+    } catch (error) { /* ignore */ }
+    try {
+      if (!brut) brut = window.localStorage.getItem(CLE_PKCE_RETURN) || '';
+      window.localStorage.removeItem(CLE_PKCE_RETURN);
+    } catch (error) { /* ignore */ }
+    if (brut) {
+      try {
+        const etat = JSON.parse(brut);
+        const origParams = new URLSearchParams(etat.search || '');
+        for (const [k, v] of origParams.entries()) {
+          if (k !== 'code' && !params.has(k)) params.set(k, v);
+        }
+        if (typeof etat.prompt === 'string') promptRestaure = etat.prompt;
+      } catch (error) { /* ignore */ }
+    }
+  }
+
+  const repoHistorique = 'trigorstudio/publictest_true';
+  function normaliseRepoClient(valeur) {
+    if (typeof valeur !== 'string') return '';
+    let brut = valeur.trim();
+    if (!brut) return '';
+    if (/^https?:\/\//i.test(brut)) {
+      try {
+        const u = new URL(brut);
+        if (u.hostname.toLowerCase() !== 'github.com' && u.hostname.toLowerCase() !== 'www.github.com') return '';
+        brut = u.pathname.replace(/^\/+|\/+$/g, '');
+      } catch (error) {
+        return '';
+      }
+    }
+    const parties = brut.split('/').filter(Boolean);
+    if (parties.length !== 2) return '';
+    const owner = parties[0];
+    const nom = parties[1].replace(/\.git$/i, '');
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner) || !/^[A-Za-z0-9._-]{1,100}$/.test(nom) || nom === '.' || nom === '..') return '';
+    return `${owner}/${nom}`;
+  }
+  const estDemo = params.get('demo') === '1';
+  const brutParam = estDemo ? '' : (params.get('project') || params.get('repo') || '');
+  const repoNormalise = normaliseRepoClient(brutParam);
+  const projectId = params.get('project')
+    || (repoNormalise.toLowerCase() === repoHistorique ? 'publictest_true' : repoNormalise);
+  const repo = projectId === 'publictest_true' ? repoHistorique : repoNormalise;
+  // Données fournies par le site hôte : TRUE les affiche, l'utilisateur ne les modifie pas.
+  let contexte = {};
+  try {
+    contexte = JSON.parse(params.get('ctx') || '{}') || {};
+  } catch (error) {
+    contexte = {};
+  }
+
+  // --- persistance de la clé -------------------------------------------------
+  // Mémorisée par défaut dans localStorage pour ce navigateur (plus sessionStorage),
+  // avec un bouton « Oublier la clé » pour l'effacer à tout moment.
+
+  function lireStockage() {
+    try {
+      const persistante = window.localStorage.getItem(CLE_PERSIST);
+      if (persistante) return { cle: persistante, origine: 'navigateur' };
+      const enSession = window.sessionStorage.getItem(CLE_SESSION);
+      if (enSession) return { cle: enSession, origine: 'session' };
+    } catch (error) {
+      // stockage refusé (navigation privée stricte) : on continue sans persistance
+    }
+    return { cle: '', origine: '' };
+  }
+
+  const restauree = lireStockage();
+  let openRouterKey = restauree.cle || '';
+  let origine = restauree.origine;
+  let memoriser = origine !== 'session';
+
+  function ecrireStockage(cle) {
+    try {
+      if (cle) window.sessionStorage.setItem(CLE_SESSION, cle);
+      else window.sessionStorage.removeItem(CLE_SESSION);
+    } catch (error) { /* stockage indisponible */ }
+    try {
+      if (cle && memoriser) window.localStorage.setItem(CLE_PERSIST, cle);
+      else window.localStorage.removeItem(CLE_PERSIST);
+    } catch (error) { /* stockage indisponible */ }
+  }
+
+  function oublier() {
+    openRouterKey = '';
+    origine = '';
+    memoriser = true;
+    ecrireStockage('');
+    renderKeyZone(true);
+    setStatus('Clé effacée de ce navigateur.', '');
+  }
+
+  function encodeBase64Url(bytes) {
+    let binaire = '';
+    for (let i = 0; i < bytes.length; i += 1) binaire += String.fromCharCode(bytes[i]);
+    return btoa(binaire).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function genereVerificateurPkce() {
+    const bytes = new Uint8Array(32);
+    if (window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return encodeBase64Url(bytes);
+  }
+
+  async function demarrerConnexionOpenRouter() {
+    setStatus('Redirection vers OpenRouter…');
+    try {
+      const verifier = genereVerificateurPkce();
+      let challenge = verifier;
+      let method = 'plain';
+      if (window.crypto?.subtle && typeof TextEncoder === 'function') {
+        const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+        challenge = encodeBase64Url(new Uint8Array(digest));
+        method = 'S256';
+      }
+      const etatRetour = JSON.stringify({
+        search: window.location.search || '',
+        prompt: promptElement ? promptElement.value : '',
+      });
+      try {
+        window.sessionStorage.setItem(CLE_PKCE_VERIFIER, verifier);
+        window.sessionStorage.setItem(CLE_PKCE_METHOD, method);
+        window.sessionStorage.setItem(CLE_PKCE_RETURN, etatRetour);
+      } catch (error) { /* ignore */ }
+      try {
+        window.localStorage.setItem(CLE_PKCE_VERIFIER, verifier);
+        window.localStorage.setItem(CLE_PKCE_METHOD, method);
+        window.localStorage.setItem(CLE_PKCE_RETURN, etatRetour);
+      } catch (error) { /* ignore */ }
+
+      const callbackUrl = new URL(window.location.href);
+      callbackUrl.search = '';
+      const authUrl = new URL('https://openrouter.ai/auth');
+      authUrl.searchParams.set('callback_url', callbackUrl.toString());
+      authUrl.searchParams.set('code_challenge', challenge);
+      authUrl.searchParams.set('code_challenge_method', method);
+      authUrl.searchParams.set('key_label', 'TRUE protocol');
+      window.location.href = authUrl.toString();
+    } catch (error) {
+      setStatus('Impossible de lancer la connexion OpenRouter.', 'error');
+    }
+  }
+
+  async function finaliserConnexionOpenRouter() {
+    const code = params.get('code');
+    if (!code) return;
+    let verifier = '';
+    let method = 'S256';
+    try {
+      verifier = window.sessionStorage.getItem(CLE_PKCE_VERIFIER) || '';
+      method = window.sessionStorage.getItem(CLE_PKCE_METHOD) || method;
+      window.sessionStorage.removeItem(CLE_PKCE_VERIFIER);
+      window.sessionStorage.removeItem(CLE_PKCE_METHOD);
+    } catch (error) { /* ignore */ }
+    try {
+      if (!verifier) {
+        verifier = window.localStorage.getItem(CLE_PKCE_VERIFIER) || '';
+        method = window.localStorage.getItem(CLE_PKCE_METHOD) || method;
+      }
+      window.localStorage.removeItem(CLE_PKCE_VERIFIER);
+      window.localStorage.removeItem(CLE_PKCE_METHOD);
+    } catch (error) { /* ignore */ }
+
+    try {
+      const propre = new URL(window.location.href);
+      propre.search = '';
+      for (const [k, v] of params.entries()) {
+        if (k !== 'code') propre.searchParams.set(k, v);
+      }
+      window.history?.replaceState?.({}, '', propre.toString());
+    } catch (error) { /* ignore */ }
+
+    if (!verifier) {
+      setStatus('Session de connexion OpenRouter expirée. Réessayez.', 'error');
+      return;
+    }
+
+    setStatus('Connexion à OpenRouter…');
+    try {
+      const r = await fetch('/api/openrouter-auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: method }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.key) {
+        return setStatus(data.message || 'Connexion OpenRouter refusée.', 'error');
+      }
+      openRouterKey = data.key;
+      memoriser = true;
+      origine = 'navigateur';
+      ecrireStockage(data.key);
+      renderKeyZone();
+      setStatus('Connecté via OpenRouter (clé mémorisée sur ce navigateur).', 'ok');
+    } catch (error) {
+      setStatus('Erreur pendant la connexion OpenRouter.', 'error');
+    }
+  }
+
+  const lockIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2" stroke="#79ffe1" stroke-width="2"/><rect x="5" y="10" width="14" height="10" rx="2" fill="#173f34" stroke="#79ffe1" stroke-width="1.5"/><path d="M12 14v2" stroke="#bfffe9" stroke-width="2" stroke-linecap="round"/></svg>';
+  const connectLoader = document.getElementById('connect-loader');
+  const connectContent = document.getElementById('connect-content');
+  const repoElement = document.getElementById('repo');
+  const keyZone = document.getElementById('key-zone');
+  const promptElement = document.getElementById('prompt');
+  const workButton = document.getElementById('work');
+  const statusElement = document.getElementById('status');
+  const previewModeInput = document.getElementById('preview-mode');
+  const previewModeLabel = document.getElementById('preview-mode-label');
+  const previewZone = document.getElementById('preview-zone');
+  const historyToggle = document.getElementById('history-toggle');
+  const historyZone = document.getElementById('history-zone');
+  const directivesZone = document.getElementById('directives-zone');
+  const directivesSummary = document.getElementById('directives-summary');
+  const directivesBadges = document.getElementById('directives-badges');
+  const directivesDetails = document.getElementById('directives-details');
+  const directivesToggle = document.getElementById('directives-toggle');
+
+  let apercuAvant = previewModeInput ? previewModeInput.checked !== false : true;
+  let apercuEnAttente = null;
+  let apercuUrl = null;
+
+  repoElement.textContent = repo || projectId || 'projet non configuré';
+
+  function renderKeyZone(editing = false) {
+    keyZone.textContent = '';
+    if (openRouterKey && !editing) {
+      const barre = document.createElement('div');
+      barre.className = 'secure-key-row';
+      const box = document.createElement('button');
+      box.type = 'button';
+      box.className = 'secure-key-box';
+      box.innerHTML = `${lockIcon}<span><strong>OpenRouter key secured</strong> <small>· Cliquer pour modifier la clé</small></span>`;
+      box.addEventListener('click', () => renderKeyZone(true));
+
+      const oublierBouton = document.createElement('button');
+      oublierBouton.type = 'button';
+      oublierBouton.className = 'forget-key';
+      oublierBouton.textContent = 'Oublier la clé';
+      oublierBouton.addEventListener('click', oublier);
+      barre.append(box, oublierBouton);
+      keyZone.append(barre);
+      return;
+    }
+
+    const row = document.createElement('div');
+    row.className = 'key-row';
+    const input = document.createElement('input');
+    input.id = 'openrouter-key';
+    input.type = 'password';
+    input.autocomplete = 'off';
+    input.placeholder = 'Clé OpenRouter (sk-or-…)';
+    input.value = openRouterKey;
+
+    const oauthBtn = document.createElement('button');
+    oauthBtn.type = 'button';
+    oauthBtn.id = 'connect-openrouter';
+    oauthBtn.className = 'openrouter-connect-btn';
+    oauthBtn.textContent = 'Connect with OpenRouter';
+    oauthBtn.addEventListener('click', demarrerConnexionOpenRouter);
+
+    const options = document.createElement('label');
+    options.className = 'key-options';
+    options.hidden = !input.value.trim();
+    const case1 = document.createElement('input');
+    case1.type = 'checkbox';
+    case1.id = 'remember-key';
+    case1.checked = memoriser;
+    case1.addEventListener('change', () => {
+      memoriser = case1.checked;
+      if (openRouterKey) {
+        origine = memoriser ? 'navigateur' : 'session';
+        ecrireStockage(openRouterKey);
+      }
+    });
+    options.append(case1, document.createTextNode(' Se souvenir de la clé sur ce navigateur'));
+
+    const syncKey = (strict = false) => {
+      const valeur = input.value.trim();
+      options.hidden = !valeur;
+      if (!valeur) {
+        openRouterKey = '';
+        origine = '';
+        ecrireStockage('');
+        return false;
+      }
+      if (!/^sk-or-[A-Za-z0-9_-]{8,}$/.test(valeur)) {
+        if (strict) setStatus('Cette clé ne ressemble pas à une clé OpenRouter (elle commence par sk-or-).', 'error');
+        return false;
+      }
+      openRouterKey = valeur;
+      origine = memoriser ? 'navigateur' : 'session';
+      ecrireStockage(valeur);
+      if (strict) {
+        setStatus(memoriser ? 'Clé mémorisée sur ce navigateur.' : 'Clé enregistrée pour cette session.', 'ok');
+        renderKeyZone();
+      }
+      return true;
+    };
+
+    input.addEventListener('input', () => syncKey(false));
+    input.addEventListener('change', () => syncKey(false));
+    input.addEventListener('keydown', (event) => { if (event.key === 'Enter') syncKey(true); });
+    row.append(input, oauthBtn);
+    keyZone.append(row, options);
+    if (editing) input.focus();
+  }
+
+  function setStatus(message, kind = '') {
+    statusElement.textContent = message;
+    statusElement.className = `status ${kind}`;
+  }
+
+  const LIBELLES_CONTEXTE = { x: 'x', y: 'y', z: 'z', name: 'nom', description: 'description', image: 'image' };
+
+  function afficheContexte() {
+    const zone = document.getElementById('ctx-zone');
+    const chips = document.createElement('div');
+    chips.className = 'ctx-chips';
+
+    function ajouteLigne(cle, valeur) {
+      const chip = document.createElement('span');
+      const libelle = document.createElement('b');
+      libelle.textContent = Object.hasOwn(LIBELLES_CONTEXTE, cle) ? LIBELLES_CONTEXTE[cle] : cle;
+      chip.append(libelle, document.createTextNode(` ${valeur}`));
+      chips.append(chip);
+    }
+
+    const cell = contexte.cell || {};
+    for (const cle of Object.keys(cell)) {
+      if (cell[cle] === null || cell[cle] === undefined || cell[cle] === '') continue;
+      ajouteLigne(cle, String(cell[cle]));
+    }
+    for (const cle of Object.keys(contexte)) {
+      if (cle === 'cell' || cle === 'path' || contexte[cle] === null || contexte[cle] === undefined) continue;
+      const valeur = typeof contexte[cle] === 'object' ? JSON.stringify(contexte[cle]) : String(contexte[cle]);
+      ajouteLigne(cle, valeur.slice(0, 120));
+    }
+    zone.hidden = chips.childElementCount === 0;
+    if (zone.hidden) return;
+
+    const titre = document.createElement('p');
+    titre.className = 'ctx-title';
+    titre.textContent = 'Contexte fourni par le projet — non modifiable';
+    zone.replaceChildren(titre, chips);
+  }
+
+  // Si le projet transmet des coordonnées, on montre l'état de la case en lecture seule.
+  async function afficheEtatCase() {
+    const zone = document.getElementById('ctx-state');
+    const cell = contexte.cell || {};
+    if (!repo || !Number.isInteger(cell.x) || !Number.isInteger(cell.y)) return;
+    try {
+      const r = await fetch(`/api/cell?repo=${encodeURIComponent(repo)}&x=${cell.x}&y=${cell.y}`);
+      const d = await r.json().catch(() => ({}));
+      if (d.libre) {
+        zone.textContent = 'Case libre : personne ne l’a encore prise.';
+        zone.hidden = false;
+      } else if (d.cellule) {
+        zone.textContent = `Case déjà occupée — ${d.cellule.type || 'case'}`
+          + `${d.cellule.variant ? ' / ' + d.cellule.variant : ''}`
+          + `${d.cellule.note ? ' : ' + d.cellule.note : ''}. On ne la remplace pas.`;
+        zone.hidden = false;
+      }
+    } catch (error) { /* silencieux : l'état n'est qu'une aide */ }
+  }
+
+  function nettoieMarkdown(texte) {
+    return String(texte || '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/\*\*/g, '')
+      .replace(/`/g, '')
+      .trim();
+  }
+
+  function afficheDirectives(data) {
+    if (!directivesZone || !directivesSummary || !directivesBadges || !directivesDetails) return;
+    const principale = data.directivePrincipale || data.titre || 'Directives du projet (true.md)';
+    directivesSummary.textContent = principale;
+    directivesSummary.title = principale;
+
+    const badges = [];
+    if (Number.isInteger(data.pegi)) {
+      const pegi = document.createElement('span');
+      pegi.className = 'pegi-badge';
+      pegi.textContent = `PEGI ${data.pegi}+`;
+      badges.push(pegi);
+    }
+    const niveaux = new Map([['yolo', 'YOLO'], ['modere', 'Modéré'], ['strict', 'Strict']]);
+    if (niveaux.has(data.permissivite)) {
+      const permissivite = document.createElement('span');
+      permissivite.className = `permissivite-badge ${data.permissivite}`;
+      permissivite.textContent = niveaux.get(data.permissivite);
+      badges.push(permissivite);
+    }
+    const drapeaux = Array.isArray(data.drapeaux) ? data.drapeaux : [];
+    const autorises = drapeaux.filter((d) => d.autorise);
+    const interdits = drapeaux.filter((d) => !d.autorise);
+    if (autorises.length) {
+      for (const drapeau of autorises) {
+        const pill = document.createElement('span');
+        pill.className = 'flag-badge ok';
+        pill.textContent = `✓ ${drapeau.libelle}`;
+        badges.push(pill);
+      }
+      if (interdits.length) {
+        const reste = document.createElement('span');
+        reste.className = 'flag-badge off';
+        reste.textContent = `✕ ${interdits.length} interdit${interdits.length > 1 ? 's' : ''}`;
+        badges.push(reste);
+      }
+    } else if (drapeaux.length) {
+      const aucun = document.createElement('span');
+      aucun.className = 'flag-badge off';
+      aucun.textContent = `0/${drapeaux.length} drapeaux autorisés`;
+      badges.push(aucun);
+    }
+    directivesBadges.replaceChildren(...badges);
+
+    const blocs = [];
+    if (drapeaux.length) {
+      const grille = document.createElement('div');
+      grille.className = 'directives-flags-all';
+      for (const drapeau of drapeaux) {
+        const item = document.createElement('span');
+        item.className = `flag-badge ${drapeau.autorise ? 'ok' : 'off'}`;
+        item.textContent = `${drapeau.autorise ? '✓' : '✕'} ${drapeau.libelle}`;
+        grille.append(item);
+      }
+      blocs.push(grille);
+    }
+    const sections = [
+      ['Directive principale', data.details?.nature],
+      ['Priorités primordiales', data.details?.primordiales],
+      ['Directives secondaires', data.details?.secondaires],
+      ['Interdictions', data.details?.interdictions],
+    ];
+    for (const [titre, contenu] of sections) {
+      const propre = nettoieMarkdown(contenu);
+      if (!propre) continue;
+      const bloc = document.createElement('div');
+      bloc.className = 'directives-section';
+      const h = document.createElement('strong');
+      h.textContent = titre;
+      const p = document.createElement('p');
+      p.textContent = propre;
+      bloc.append(h, p);
+      blocs.push(bloc);
+    }
+    directivesDetails.replaceChildren(...blocs);
+    directivesDetails.hidden = true;
+    if (directivesToggle) {
+      directivesToggle.hidden = blocs.length === 0;
+      directivesToggle.setAttribute('aria-expanded', 'false');
+      directivesToggle.textContent = '+ Directives';
+    }
+    directivesZone.hidden = false;
+  }
+
+  async function chargeDirectivesProjet() {
+    if (!directivesZone) return;
+    if (estDemo) {
+      afficheDirectives({
+        directivePrincipale: 'Les directives de votre projet ici.',
+        pegi: null,
+        drapeaux: [],
+      });
+      return;
+    }
+    if (!projectId || typeof fetch !== 'function') return;
+    try {
+      const r = await fetch(`/api/directives?project=${encodeURIComponent(projectId)}`);
+      if (!r.ok) return;
+      const d = await r.json().catch(() => null);
+      if (d && (d.directivePrincipale || Number.isInteger(d.pegi))) afficheDirectives(d);
+    } catch (error) { /* silencieux : le serveur vérifiera true.md à l'envoi */ }
+  }
+
+  function libereApercuUrl() {
+    if (apercuUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(apercuUrl);
+    }
+    apercuUrl = null;
+  }
+
+  function effaceApercu() {
+    apercuEnAttente = null;
+    libereApercuUrl();
+    if (previewZone) {
+      previewZone.hidden = true;
+      previewZone.replaceChildren();
+    }
+  }
+
+  function majModeApercu() {
+    apercuAvant = previewModeInput ? Boolean(previewModeInput.checked) : true;
+    if (previewModeLabel) {
+      previewModeLabel.textContent = apercuAvant ? 'Aperçu avant ajout' : 'Ajout automatique';
+    }
+    workButton.textContent = apercuAvant ? 'Voir l’aperçu' : 'Work';
+  }
+
+  function scopedCss(css, prefixe) {
+    const source = String(css || '').replace(/\/\*[\s\S]*?\*\//g, '');
+    let sortie = '';
+    let i = 0;
+    while (i < source.length) {
+      const ouvrante = source.indexOf('{', i);
+      const at = source.indexOf('@', i);
+      if (ouvrante === -1) { sortie += source.slice(i); break; }
+      if (at !== -1 && at < ouvrante) {
+        const nom = (/^@[\w-]+/.exec(source.slice(at)) || [''])[0];
+        let profondeur = 0;
+        let j = ouvrante;
+        for (; j < source.length; j += 1) {
+          if (source[j] === '{') profondeur += 1;
+          else if (source[j] === '}') { profondeur -= 1; if (profondeur === 0) break; }
+        }
+        if (nom === '@media' || nom === '@supports') {
+          sortie += `${nom} ${source.slice(at + nom.length, ouvrante).trim()} {${scopedCss(source.slice(ouvrante + 1, j), prefixe)}}`;
+        } else {
+          sortie += source.slice(at, j + 1);
+        }
+        i = j + 1;
+        continue;
+      }
+      const selecteurs = source.slice(i, ouvrante).trim();
+      const fermante = source.indexOf('}', ouvrante);
+      if (fermante === -1) { sortie += source.slice(i); break; }
+      const corps = source.slice(ouvrante + 1, fermante);
+      const liste = selecteurs.split(',').map((s) => {
+        const propre = s.trim();
+        if (!propre) return '';
+        if (/^(html|body|:root)$/i.test(propre)) return prefixe;
+        return `${prefixe} ${propre}`;
+      }).filter(Boolean).join(', ');
+      sortie += `${liste} {${corps}}`;
+      i = fermante + 1;
+    }
+    return sortie;
+  }
+
+  function documentApercu(html, css, scene = []) {
+    const blocsCss = [];
+    const blocsHtml = [];
+    const existants = Array.isArray(scene) ? scene : [];
+    existants.forEach((item, idx) => {
+      const classe = `contrib-scene-${idx}`;
+      if (item?.css) {
+        blocsCss.push(`<style>${scopedCss(item.css, `.${classe}`).replace(/<\/style/gi, '<\\/style')}</style>`);
+      }
+      if (item?.html) {
+        blocsHtml.push(`<div class="contrib ${classe}">${item.html}</div>`);
+      }
+    });
+    const cssNouvelle = scopedCss(css || '', '.contrib-nouvelle').replace(/<\/style/gi, '<\\/style');
+    blocsCss.push(`<style>${cssNouvelle}</style>`);
+    blocsHtml.push(`<div class="contrib contrib-nouvelle">${html || ''}</div>`);
+
+    return '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+      + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:;">'
+      + '<style>*{box-sizing:border-box}html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;color:#e8eef4;font-family:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace}'
+      + '#scène{position:relative;width:100%;height:100%;overflow:hidden}'
+      + '#contributions{position:absolute;inset:0}</style>'
+      + blocsCss.join('')
+      + `</head><body><main id="scène"><div id="contributions">${blocsHtml.join('')}</div></main></body></html>`;
+  }
+
+  const LIBELLES_ETAPES = {
+    'audit-prompt': 'Audit du prompt',
+    generation: 'Génération du code',
+    'audit-contribution': 'Audit de la contribution',
+  };
+
+  function lireHistorique() {
+    try {
+      const brut = window.localStorage.getItem(CLE_HISTORIQUE);
+      const parsed = brut ? JSON.parse(brut) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function ecrireHistorique(liste) {
+    try {
+      window.localStorage.setItem(CLE_HISTORIQUE, JSON.stringify(liste.slice(0, 20)));
+    } catch (error) { /* stockage plein ou désactivé */ }
+  }
+
+  let historique = lireHistorique();
+
+  function resumeUsage(calls) {
+    const liste = Array.isArray(calls) ? calls : [];
+    let totalTokens = 0;
+    let totalCost = 0;
+    let aCost = false;
+    for (const c of liste) {
+      const u = c?.usage;
+      if (!u) continue;
+      if (typeof u.total_tokens === 'number') totalTokens += u.total_tokens;
+      else if (typeof u.prompt_tokens === 'number' || typeof u.completion_tokens === 'number') {
+        totalTokens += (u.prompt_tokens || 0) + (u.completion_tokens || 0);
+      }
+      if (typeof u.cost === 'number') { totalCost += u.cost; aCost = true; }
+    }
+    const morceaux = [];
+    if (liste.length) morceaux.push(`${liste.length} appel${liste.length > 1 ? 's' : ''} IA`);
+    if (totalTokens) morceaux.push(`${totalTokens} tokens`);
+    if (aCost) morceaux.push(`$${totalCost.toFixed(5)}`);
+    return morceaux.join(' · ');
+  }
+
+  function majBoutonHistorique() {
+    if (!historyToggle) return;
+    const n = historique.length;
+    historyToggle.textContent = n ? `Historique (${n})` : 'Historique';
+    historyToggle.className = n ? 'history-toggle has-items' : 'history-toggle';
+  }
+
+  function ajouteHistorique(entree) {
+    historique = [entree, ...historique].slice(0, 20);
+    ecrireHistorique(historique);
+    majBoutonHistorique();
+    if (historyZone && !historyZone.hidden) renderHistorique();
+  }
+
+  function formatePromptAppel(call) {
+    if (Array.isArray(call?.messages)) {
+      return call.messages.map((m) => `[${m.role || 'message'}]\n${m.content || ''}`).join('\n\n');
+    }
+    const blocs = [];
+    if (call?.instructions) blocs.push(`[instructions]\n${call.instructions}`);
+    if (call?.state !== undefined) blocs.push(`[state]\n${JSON.stringify(call.state, null, 2)}`);
+    return blocs.join('\n\n');
+  }
+
+  function renderHistorique() {
+    if (!historyZone) return;
+    const head = document.createElement('div');
+    head.className = 'history-head';
+    const titre = document.createElement('strong');
+    titre.textContent = `Historique (${historique.length})`;
+    const actionsHead = document.createElement('div');
+    actionsHead.className = 'history-head-actions';
+    if (historique.length) {
+      const vider = document.createElement('button');
+      vider.type = 'button';
+      vider.className = 'history-clear';
+      vider.textContent = 'Vider';
+      vider.addEventListener('click', () => {
+        historique = [];
+        ecrireHistorique([]);
+        majBoutonHistorique();
+        renderHistorique();
+      });
+      actionsHead.append(vider);
+    }
+    const fermer = document.createElement('button');
+    fermer.type = 'button';
+    fermer.className = 'history-close';
+    fermer.textContent = 'Fermer';
+    fermer.addEventListener('click', () => {
+      historyZone.hidden = true;
+      historyToggle?.setAttribute('aria-expanded', 'false');
+    });
+    actionsHead.append(fermer);
+    head.append(titre, actionsHead);
+
+    if (!historique.length) {
+      const vide = document.createElement('p');
+      vide.className = 'history-empty';
+      vide.textContent = 'Aucun envoi enregistré pour l’instant.';
+      historyZone.replaceChildren(head, vide);
+      return;
+    }
+
+    const items = historique.map((item) => {
+      const card = document.createElement('details');
+      card.className = 'history-entry';
+
+      const entete = document.createElement('summary');
+      entete.className = 'history-entry-head';
+      const topRow = document.createElement('span');
+      topRow.className = 'history-entry-top';
+      const badge = document.createElement('span');
+      badge.className = `history-badge ${item.kind || ''}`;
+      badge.textContent = item.label || 'Envoi';
+      const meta = document.createElement('span');
+      meta.className = 'history-meta';
+      const heure = item.date ? item.date.slice(11, 19) : '';
+      const usageTxt = resumeUsage(item.trace?.calls);
+      meta.textContent = [item.mode, heure, usageTxt].filter(Boolean).join(' · ');
+      topRow.append(badge, meta);
+      entete.append(topRow);
+      if (item.intention) {
+        const preview = document.createElement('span');
+        preview.className = 'history-entry-preview';
+        preview.textContent = item.intention;
+        entete.append(preview);
+      }
+      card.append(entete);
+
+      const body = document.createElement('div');
+      body.className = 'history-entry-body';
+
+      if (item.intention) {
+        const lblPrompt = document.createElement('p');
+        lblPrompt.className = 'history-label';
+        lblPrompt.textContent = 'Prompt envoyé';
+        const txtPrompt = document.createElement('p');
+        txtPrompt.className = 'history-text';
+        txtPrompt.textContent = item.intention;
+        body.append(lblPrompt, txtPrompt);
+      }
+
+      if (item.message) {
+        const lblRes = document.createElement('p');
+        lblRes.className = 'history-label';
+        lblRes.textContent = 'Résultat';
+        const txtRes = document.createElement('p');
+        txtRes.className = 'history-text';
+        txtRes.textContent = item.message;
+        body.append(lblRes, txtRes);
+      }
+
+      const audits = Array.isArray(item.trace?.audits) ? item.trace.audits : [];
+      if (audits.length) {
+        const lblVerif = document.createElement('p');
+        lblVerif.className = 'history-label';
+        lblVerif.textContent = 'Vérification TRUE';
+        const lignes = [];
+        for (const a of audits) {
+          const nom = LIBELLES_ETAPES[a.step] || a.step;
+          lignes.push(`${nom} : ${a.decision} (voie ${a.lane})`);
+          if (a.blockers?.length) lignes.push(`  Bloquants : ${a.blockers.join(', ')}`);
+          for (const r of (a.reviews || [])) {
+            const prob = typeof r.decisionProbability === 'number' ? ` · p=${r.decisionProbability.toFixed(2)}` : '';
+            lignes.push(`  - [${r.kind}${prob}] ${r.reason || r.decision}`);
+          }
+        }
+        const preVerif = document.createElement('pre');
+        preVerif.className = 'history-pre';
+        preVerif.textContent = lignes.join('\n');
+        body.append(lblVerif, preVerif);
+      }
+
+      const calls = Array.isArray(item.trace?.calls) ? item.trace.calls : [];
+      if (calls.length) {
+        const details = document.createElement('details');
+        details.className = 'history-details';
+        const summary = document.createElement('summary');
+        summary.textContent = `Voir le détail complet payé (${calls.length} appel${calls.length > 1 ? 's' : ''} IA)`;
+        details.append(summary);
+
+        for (const call of calls) {
+          const bloc = document.createElement('div');
+          bloc.className = 'history-call';
+          const h = document.createElement('div');
+          h.className = 'history-call-head';
+          const nomEtape = LIBELLES_ETAPES[call.step] || call.step || call.kind;
+          const u = call.usage;
+          const tok = u ? [
+            typeof u.prompt_tokens === 'number' ? `in:${u.prompt_tokens}` : '',
+            typeof u.completion_tokens === 'number' ? `out:${u.completion_tokens}` : '',
+            typeof u.cost === 'number' ? `$${u.cost.toFixed(5)}` : '',
+          ].filter(Boolean).join(' ') : '';
+          h.textContent = [nomEtape, call.model, tok].filter(Boolean).join(' · ');
+          bloc.append(h);
+
+          const promptTxt = formatePromptAppel(call);
+          if (promptTxt) {
+            const lp = document.createElement('p');
+            lp.className = 'history-label';
+            lp.textContent = 'Prompt complet envoyé au modèle';
+            const pp = document.createElement('pre');
+            pp.className = 'history-pre';
+            pp.textContent = promptTxt;
+            bloc.append(lp, pp);
+          }
+
+          const repTxt = typeof call.response === 'string'
+            ? call.response
+            : (call.response ? JSON.stringify(call.response, null, 2) : '');
+          if (repTxt) {
+            const lr = document.createElement('p');
+            lr.className = 'history-label';
+            lr.textContent = 'Réponse du modèle';
+            const pr = document.createElement('pre');
+            pr.className = 'history-pre';
+            pr.textContent = repTxt;
+            bloc.append(lr, pr);
+          }
+          details.append(bloc);
+        }
+        body.append(details);
+      }
+
+      card.append(body);
+      return card;
+    });
+
+    historyZone.replaceChildren(head, ...items);
+  }
+
+  let publiee = false;
+
+  function traiterPublication(response, result) {
+    if (result.decision && result.decision !== 'approved') {
+      setStatus(result.message || 'L’audit n’a pas validé la demande.', 'error');
+      return;
+    }
+    if (result.pullRequest) {
+      publiee = true;
+      workButton.disabled = true;
+      const suite = result.fusionnee ? 'fusionnée' : 'en attente de relecture';
+      setStatus(`Verdict ${result.decision} (voie ${result.lane}) — pull request #${result.pullRequest.numero} ${suite}. `
+        + (result.fusionnee
+          ? 'La page s’est mise à jour, fermeture de la fenêtre…'
+          : result.pullRequest.url),
+      response.ok ? 'ok' : 'error');
+      if (result.fusionnee) {
+        // On prévient la page hôte pour qu'elle se mette à jour, puis on ferme la fenêtre
+        // pour éviter un second envoi accidentel (l'historique reste conservé dans localStorage).
+        try {
+          if (window.opener) window.opener.postMessage({ type: 'true:merged', repo, numero: result.pullRequest.numero }, '*');
+        } catch (error) { /* fenêtre ouverte sans parent */ }
+        setTimeout(() => { try { window.close(); } catch (error) { /* ignore */ } }, 1200);
+      }
+    } else {
+      setStatus(result.message || result.error || `Réponse ${response.status}`, response.ok ? 'ok' : 'error');
+    }
+  }
+
+  function afficheApercu(result) {
+    if (!previewZone) return;
+    libereApercuUrl();
+    apercuEnAttente = result;
+
+    const contribution = result.contribution || {};
+    const fichiers = Array.isArray(contribution.files) ? contribution.files : [];
+    const fichierHtml = fichiers.find((f) => typeof f?.path === 'string' && f.path.endsWith('.html'));
+    const fichierCss = fichiers.find((f) => typeof f?.path === 'string' && f.path.endsWith('.css'));
+
+    const entete = document.createElement('div');
+    entete.className = 'preview-header';
+    const titre = document.createElement('h2');
+    titre.className = 'preview-title';
+    titre.textContent = contribution.manifest?.adds
+      ? `Aperçu : ${contribution.manifest.adds}`
+      : 'Aperçu de votre ajout';
+    const meta = document.createElement('span');
+    meta.className = 'preview-meta';
+    meta.textContent = `Verdict ${result.decision} · voie ${result.lane}`;
+    entete.append(titre, meta);
+
+    let visuel;
+    if (fichierHtml) {
+      const stage = document.createElement('div');
+      stage.className = 'preview-stage';
+      const iframe = document.createElement('iframe');
+      iframe.className = 'preview-frame';
+      iframe.title = 'Aperçu de la contribution';
+      iframe.setAttribute('sandbox', '');
+      iframe.srcdoc = documentApercu(fichierHtml.content, fichierCss?.content || '', result.scene);
+      stage.append(iframe);
+      visuel = stage;
+    } else {
+      const pre = document.createElement('pre');
+      pre.className = 'preview-code';
+      pre.textContent = JSON.stringify(result.cellule || contribution, null, 2);
+      visuel = pre;
+    }
+
+    const note = document.createElement('p');
+    note.className = 'preview-note';
+    note.textContent = 'Rien n’a encore été envoyé sur le site. Confirmez pour publier, modifiez l’aperçu ou annulez.';
+
+    const actions = document.createElement('div');
+    actions.className = 'preview-actions';
+    const confirmer = document.createElement('button');
+    confirmer.id = 'confirm-work';
+    confirmer.type = 'button';
+    confirmer.className = 'work-button';
+    confirmer.textContent = 'Confirmer l’ajout';
+    confirmer.addEventListener('click', confirmerApercu);
+
+    const modifier = document.createElement('button');
+    modifier.id = 'modify-preview';
+    modifier.type = 'button';
+    modifier.className = 'modify-button';
+    modifier.textContent = 'Modifier';
+
+    const annuler = document.createElement('button');
+    annuler.id = 'cancel-preview';
+    annuler.type = 'button';
+    annuler.className = 'cancel-button';
+    annuler.textContent = 'Annuler';
+    annuler.addEventListener('click', () => {
+      effaceApercu();
+      setStatus('Aperçu annulé : rien n’a été envoyé.', '');
+      promptElement.focus?.();
+    });
+
+    const editBox = document.createElement('div');
+    editBox.id = 'preview-edit-box';
+    editBox.className = 'preview-edit';
+    editBox.hidden = true;
+    const editInput = document.createElement('textarea');
+    editInput.id = 'modify-prompt';
+    editInput.className = 'preview-edit-input';
+    editInput.placeholder = 'Décrivez la modification à apporter à cet aperçu…';
+    const editApply = document.createElement('button');
+    editApply.id = 'apply-modify';
+    editApply.type = 'button';
+    editApply.className = 'work-button';
+    editApply.textContent = 'Appliquer la modification';
+    editApply.addEventListener('click', () => modifierApercu(editInput.value));
+    editBox.append(editInput, editApply);
+
+    modifier.addEventListener('click', () => {
+      editBox.hidden = !editBox.hidden;
+      if (!editBox.hidden) editInput.focus?.();
+    });
+
+    actions.append(confirmer, modifier, annuler);
+    previewZone.replaceChildren(entete, visuel, note, actions, editBox);
+    previewZone.hidden = false;
+    previewZone.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  async function modifierApercu(texteModif) {
+    if (!apercuEnAttente?.contribution) return;
+    if (!openRouterKey) return setStatus('Ajoutez d’abord votre clé OpenRouter.', 'error');
+    const modif = String(texteModif || '').trim();
+    if (!modif) return setStatus('Décrivez d’abord la modification souhaitée.', 'error');
+
+    const confirmerBtn = document.getElementById('confirm-work');
+    const modifierBtn = document.getElementById('modify-preview');
+    const annulerBtn = document.getElementById('cancel-preview');
+    const applyBtn = document.getElementById('apply-modify');
+    workButton.disabled = true;
+    if (confirmerBtn) confirmerBtn.disabled = true;
+    if (modifierBtn) modifierBtn.disabled = true;
+    if (annulerBtn) annulerBtn.disabled = true;
+    if (applyBtn) applyBtn.disabled = true;
+    setStatus('Modification et audit TRUE…');
+    try {
+      const response = await fetch('/api/work', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
+        body: JSON.stringify({
+          projectId,
+          protocol: 'TRUE/0.1',
+          intention: modif,
+          previousContribution: apercuEnAttente.contribution,
+          context: contexte,
+          preview: true,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      const estOkModif = response.ok && result.preview && result.decision === 'approved' && result.contribution;
+      ajouteHistorique({
+        date: new Date().toISOString(),
+        mode: 'Modification',
+        intention: modif,
+        kind: estOkModif ? 'ok' : 'error',
+        label: estOkModif ? 'Aperçu modifié' : result.decision === 'rejected' ? 'Refusé' : 'Erreur',
+        message: result.message || result.error || `Réponse ${response.status}`,
+        trace: result.trace || null,
+      });
+      if (estOkModif) {
+        afficheApercu(result);
+        setStatus(result.message || 'Aperçu mis à jour : vérifiez le rendu puis confirmez ou modifiez encore.', 'ok');
+      } else {
+        setStatus(result.message || result.error || 'Modification refusée par TRUE.', 'error');
+      }
+    } catch (error) {
+      setStatus(`Impossible de contacter TRUE : ${error.message}`, 'error');
+    } finally {
+      workButton.disabled = false;
+      const c = document.getElementById('confirm-work');
+      const m = document.getElementById('modify-preview');
+      const a = document.getElementById('cancel-preview');
+      const ap = document.getElementById('apply-modify');
+      if (c) c.disabled = false;
+      if (m) m.disabled = false;
+      if (a) a.disabled = false;
+      if (ap) ap.disabled = false;
+    }
+  }
+
+  async function confirmerApercu() {
+    if (!apercuEnAttente?.contribution) return;
+    if (!openRouterKey) return setStatus('Ajoutez d’abord votre clé OpenRouter.', 'error');
+    const confirmerBtn = document.getElementById('confirm-work');
+    const annulerBtn = document.getElementById('cancel-preview');
+    workButton.disabled = true;
+    if (confirmerBtn) confirmerBtn.disabled = true;
+    if (annulerBtn) annulerBtn.disabled = true;
+    setStatus('Validation finale et publication…');
+    try {
+      const response = await fetch('/api/work', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
+        body: JSON.stringify({
+          projectId,
+          protocol: 'TRUE/0.1',
+          contribution: apercuEnAttente.contribution,
+          context: contexte,
+          preview: false,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      const intentionConfirmee = apercuEnAttente?.contribution?.manifest?.intention || promptElement.value.trim();
+      ajouteHistorique({
+        date: new Date().toISOString(),
+        mode: 'Confirmation',
+        intention: intentionConfirmee,
+        kind: response.ok && result.pullRequest ? 'ok' : 'error',
+        label: result.fusionnee ? 'Accepté & fusionné' : result.pullRequest ? 'PR créée' : result.decision === 'rejected' ? 'Refusé' : 'Erreur',
+        message: result.pullRequest
+          ? `PR #${result.pullRequest.numero} (${result.fusionnee ? 'fusionnée' : 'en attente'})`
+          : (result.message || result.error || `Réponse ${response.status}`),
+        trace: result.trace || null,
+      });
+      if (response.ok && result.pullRequest) effaceApercu();
+      traiterPublication(response, result);
+    } catch (error) {
+      setStatus(error.message, 'error');
+    } finally {
+      if (!publiee) workButton.disabled = false;
+      if (confirmerBtn) confirmerBtn.disabled = false;
+      if (annulerBtn) annulerBtn.disabled = false;
+      afficheEtatCase();
+    }
+  }
+
+  async function work() {
+    const intention = promptElement.value.trim();
+    setStatus('');
+    if (!openRouterKey) {
+      const champCle = document.getElementById('openrouter-key');
+      const saisie = champCle ? champCle.value.trim() : '';
+      if (saisie && /^sk-or-[A-Za-z0-9_-]{8,}$/.test(saisie)) {
+        openRouterKey = saisie;
+        origine = memoriser ? 'navigateur' : 'session';
+        ecrireStockage(saisie);
+        renderKeyZone();
+      } else if (saisie) {
+        return setStatus('Cette clé ne ressemble pas à une clé OpenRouter (elle commence par sk-or-).', 'error');
+      } else {
+        return setStatus('Ajoutez d’abord votre clé OpenRouter ou cliquez sur Connect with OpenRouter.', 'error');
+      }
+    }
+    if (!projectId) return setStatus('Indiquez l’identifiant d’un projet enregistré dans le snippet.', 'error');
+    if (intention.length < 3) return setStatus('Décrivez ce que vous voulez construire.', 'error');
+
+    effaceApercu();
+    workButton.disabled = true;
+    setStatus('Construction et audit…');
+    try {
+      const response = await fetch('/api/work', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-openrouter-key': openRouterKey },
+        body: JSON.stringify({ projectId, protocol: 'TRUE/0.1', intention, context: contexte, preview: apercuAvant })
+      });
+      const result = await response.json().catch(() => ({}));
+      const estOkApercu = response.ok && result.decision === 'approved' && result.preview && result.contribution;
+      const estOkPub = response.ok && Boolean(result.pullRequest);
+      ajouteHistorique({
+        date: new Date().toISOString(),
+        mode: apercuAvant ? 'Aperçu' : 'Envoi direct',
+        intention,
+        kind: estOkApercu || estOkPub ? 'ok' : 'error',
+        label: estOkApercu
+          ? 'Aperçu prêt'
+          : result.fusionnee
+            ? 'Accepté & fusionné'
+            : result.pullRequest
+              ? 'PR créée'
+              : result.decision === 'rejected'
+                ? 'Refusé'
+                : 'Erreur',
+        message: result.pullRequest
+          ? `PR #${result.pullRequest.numero} (${result.fusionnee ? 'fusionnée' : 'en attente'})`
+          : (result.message || result.error || `Réponse ${response.status}`),
+        trace: result.trace || null,
+      });
+      if (estOkApercu) {
+        afficheApercu(result);
+        setStatus(result.message || 'Aperçu prêt : confirmez pour publier ou annulez.', 'ok');
+      } else {
+        traiterPublication(response, result);
+      }
+    } catch (error) {
+      setStatus(error.message, 'error');
+    } finally {
+      if (!publiee) workButton.disabled = false;
+      afficheEtatCase();
+    }
+  }
+
+  workButton.addEventListener('click', work);
+  if (previewModeInput) {
+    previewModeInput.addEventListener('change', () => {
+      majModeApercu();
+      if (!apercuAvant) effaceApercu();
+    });
+  }
+  if (historyToggle && historyZone) {
+    historyToggle.addEventListener('click', () => {
+      const ouvert = historyZone.hidden;
+      historyZone.hidden = !ouvert;
+      historyToggle.setAttribute('aria-expanded', String(ouvert));
+      if (ouvert) {
+        renderHistorique();
+        historyZone.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  }
+  if (directivesToggle && directivesDetails) {
+    directivesToggle.addEventListener('click', () => {
+      const ouvert = directivesDetails.hidden;
+      directivesDetails.hidden = !ouvert;
+      directivesToggle.setAttribute('aria-expanded', String(ouvert));
+      directivesToggle.textContent = ouvert ? '− Réduire' : '+ Directives';
+    });
+  }
+  window.addEventListener?.('beforeunload', libereApercuUrl);
+  if (promptRestaure && promptElement && !promptElement.value) {
+    promptElement.value = promptRestaure;
+  }
+  function afficherInterface() {
+    if (connectLoader) connectLoader.hidden = true;
+    if (connectContent) connectContent.hidden = false;
+  }
+
+  majModeApercu();
+  majBoutonHistorique();
+  renderKeyZone();
+  afficheContexte();
+  afficheEtatCase();
+  Promise.allSettled([chargeDirectivesProjet(), finaliserConnexionOpenRouter()])
+    .finally(afficherInterface);
+})();

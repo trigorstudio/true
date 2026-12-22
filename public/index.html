@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TRUE protocol — Transparent Review, User Evaluation</title>
+  <link rel="stylesheet" href="/style.css">
+  <script async src="/connect.js"></script>
+  <script defer src="/true-configurator.js"></script>
+</head>
+<body>
+<main class="hero">
+  <header class="hero-topbar">
+    <p class="eyebrow">Pay to contribute</p>
+    <a class="button github-link" href="https://github.com/trigorstudio/true"><svg class="github-icon" viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a>
+  </header>
+  <h1><span class="title-true">TRUE protocol:</span><br>Transparent Review,<br>User Evaluation</h1>
+  <h2 class="hero-subtitle">Ajoutez TRUE à votre projet pour permettre à n'importe qui d'y contribuer en payant lui même son audit.</h2>
+
+  <section class="integration-preview" aria-label="Intégration du widget TRUE">
+    <div class="arrow-note"><span aria-hidden="true">↘</span> Ajoutez ce widget à votre projet</div>
+    <div class="widget-actions">
+      <true-connect demo="true"></true-connect>
+      <button class="configure-true-button" id="open-true-config" type="button">Configurer votre true.md</button>
+    </div>
+
+    <h3>Code à copier-coller</h3>
+    <pre><code id="snippet">&lt;script async src="https://true-lemon.vercel.app/connect.js"&gt;&lt;/script&gt;
+&lt;true-connect repo="https://github.com/VOTRE_COMPTE/VOTRE_REPO"&gt;&lt;/true-connect&gt;</code></pre>
+    <p class="muted snippet-hint">Mettez directement le lien GitHub de votre projet (avec un fichier <code>true.md</code> à la racine et l’app GitHub TRUE installée pour ouvrir les PR).</p>
+    <button class="copy-button" type="button" data-copy-target="snippet">Copier le code</button>
+    <p class="muted">Ce bouton ouvre une fenêtre TRUE Protocol qui permettra à l'utilisateur de contribuer avec son compte OpenRouter. Le site qui intègre le bouton TRUE Protocol n'a pas accès aux clés OpenRouter des utilisateurs.</p>
+    <p class="muted">L'utilisateur prompt son ajout et l'envoie : TRUE vérifie son prompt avec sa clé OpenRouter, puis crée la modification avec la même clé OpenRouter, puis vérifie encore ce qui a été créé avec la même clé OpenRouter.</p>
+    <pre class="pipeline-diagram" aria-label="Étapes de vérification et de rejet TRUE"><code>prompt → vérification ❌
+       │
+       → vérification → production ❌
+       │
+       → vérification → production → vérification ❌
+       │
+       → vérification → production → vérification → publication ✅</code></pre>
+    <p class="muted pipeline-caption">Si une des vérifications échoue ou que la production n'arrive pas à accomplir la tâche, la contribution est rejetée et rien n'est publié.</p>
+    <p class="muted">TRUE apporte une vérification à l'input ET à l'output, et transforme donc le prompt de vos contributeurs en véhicules sécurisés qui respectent un code de conduite.</p>
+
+    <div class="owner-setup" aria-labelledby="owner-setup-title">
+      <h3 id="owner-setup-title">Activer TRUE sur votre projet (aucune inscription)</h3>
+      <ol class="setup-steps">
+        <li><strong>Ajoutez un fichier <code>true.md</code> à la racine de votre dépôt GitHub</strong> — il fixe les règles de votre projet (PEGI, drapeaux, priorités, interdictions). Pour laisser TRUE fusionner seul les contributions validées, ajoutez simplement <code>Fusion automatique : oui</code> dans ce fichier (sinon TRUE ouvre une Pull Request à valider vous-même). <a href="https://github.com/trigorstudio/true/blob/main/examples/true.md">Voir un exemple de <code>true.md</code></a>.</li>
+        <li><strong><a href="https://github.com/apps/true-vibe-coding/installations/new">Autorisez l’application GitHub TRUE sur votre dépôt</a></strong> — comme n’importe quelle app GitHub, pour que TRUE puisse lire votre <code>true.md</code> et ouvrir les Pull Requests sur votre projet (<a href="https://github.com/trigorstudio/true/blob/main/app.yml">permissions de l’app</a>).</li>
+        <li><strong>Collez le widget ci-dessus avec le lien GitHub de votre dépôt</strong> — vos visiteurs peuvent contribuer immédiatement avec leur propre compte OpenRouter.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="manifesto" aria-labelledby="manifesto-title">
+    <h3 id="manifesto-title">Pourquoi les agents IA ont besoin d’un code de la route ?</h3>
+    <p>Les agents IA sont dangereux et tout le monde peut potentiellement attaquer tout le monde, un peu comme avec la voiture. Mais pourquoi, avec les voitures, les humains sont-ils respectueux les uns des autres ? Parce que le coût d’un accident est élevé pour son responsable, et parce que le code de la route fluidifie la manière dont les usagers se rencontrent.</p>
+    <p>TRUE est un protocole qui comporte un code de la route pour les agents IA et un coût élevé pour les utilisateurs malveillants. Vous utilisez votre clé OpenRouter pour vibe coder et contribuer à n’importe quel projet : ce sont vos propres tokens qui servent à méta-vérifier votre apport.</p>
+    <p>Si votre agent IA respecte le code de conduite, il peut contribuer avec une vérification faible payée par vos propres tokens. S’il ne respecte pas le code de conduite, vos propres tokens sont utilisés pour effectuer une méta-vérification forte.</p>
+    <p>En cas d’ajout non souhaitable, l’utilisateur malveillant (ou maladroit) a payé plusieurs fois pour finir par se faire rejeter et red flag.</p>
+    <p class="model-note">La vérification se fait avec Gemini Decision et DeepSeek V4.1 Flash (1214).</p>
+  </section>
+
+  <section class="how-it-works" id="comment-ca-marche">
+    <p class="eyebrow">Protocole</p>
+    <h2>Comment ça marche</h2>
+    <div class="flow">
+      <article>
+        <span class="step">1</span>
+        <h3>Le protocole est donné à l'IA</h3>
+        <p>L'agent reçoit les règles du projet, déclare son intention, ses permissions et les fichiers qu'il veut toucher. Il joue cartes sur table.</p>
+      </article>
+      <article>
+        <span class="step">2</span>
+        <h3>Si l'IA accepte le protocole</h3>
+        <p>La contribution petite, additive et conforme passe en vérification simple : contrôles déterministes, séparation code/texte, coût minimal.</p>
+      </article>
+      <article>
+        <span class="step">3</span>
+        <h3>Si l'IA ne respecte pas le protocole</h3>
+        <p>La contribution sort de la voie verte : vérification poussée par des relecteurs isolés, doute = refus, malveillance = coût amplifié.</p>
+      </article>
+    </div>
+    <p class="payment-rule">Dans les deux cas, l'utilisateur paie avec ses jetons OpenRouter : peu cher quand son IA coopère, plus cher quand elle impose une escalade.</p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <div class="footer-brand">
+      <strong><span class="title-true">TRUE</span> protocol</strong>
+      <p class="muted">Transparent Review, User Evaluation — vérification à l’entrée et à la sortie, sans jamais stocker les clés OpenRouter.</p>
+    </div>
+    <nav class="footer-links" aria-label="Liens utiles">
+      <a href="https://github.com/trigorstudio/true">GitHub</a>
+      <a href="https://github.com/trigorstudio/true/blob/main/examples/true.md">Exemple <code>true.md</code></a>
+      <a href="https://github.com/apps/true-vibe-coding/installations/new">Installer l’app</a>
+      <a href="https://github.com/trigorstudio/true/blob/main/app.yml">Permissions App</a>
+      <a href="#comment-ca-marche">Comment ça marche</a>
+      <a href="https://openrouter.ai" rel="noopener noreferrer" target="_blank">OpenRouter</a>
+    </nav>
+  </div>
+</footer>
+
+<dialog class="true-config-modal" id="true-config-modal" aria-labelledby="cfg-modal-title">
+  <div class="cfg-shell">
+    <div class="cfg-head">
+      <h2 id="cfg-modal-title">Configurer votre <code>true.md</code></h2>
+      <button class="cfg-close" id="close-true-config" type="button" aria-label="Fermer">Fermer</button>
+    </div>
+    <div class="cfg-grid">
+      <div class="cfg-form">
+        <label class="cfg-field">
+          <span>Nom du projet</span>
+          <input id="cfg-title" type="text" placeholder="Ex. Mon super projet">
+        </label>
+        <label class="cfg-field">
+          <span>Nature du projet</span>
+          <textarea id="cfg-nature" rows="2" placeholder="Ex. Un site collaboratif de ressources gratuites…"></textarea>
+        </label>
+        <div class="cfg-row">
+          <label class="cfg-field">
+            <span>Classification PEGI</span>
+            <select id="cfg-pegi">
+              <option value="3">PEGI 3 (tout public)</option>
+              <option value="7" selected>PEGI 7</option>
+              <option value="12">PEGI 12</option>
+              <option value="16">PEGI 16</option>
+              <option value="18">PEGI 18</option>
+            </select>
+          </label>
+          <label class="cfg-field">
+            <span>Permissivité</span>
+            <select id="cfg-permissivite">
+              <option value="Strict" selected>Strict (doute = refus)</option>
+              <option value="Modéré">Modéré (créatif toléré)</option>
+              <option value="YOLO">YOLO (accueillant, règles obligatoires gardées)</option>
+            </select>
+          </label>
+        </div>
+        <label class="cfg-toggle">
+          <input id="cfg-automerge" type="checkbox">
+          <span><strong>Fusion automatique : oui</strong> — fusionner seul quand tout est vert (sinon ouvre une PR à valider)</span>
+        </label>
+
+        <fieldset class="cfg-fieldset">
+          <legend>Drapeaux de contenu autorisés (cochez pour autoriser)</legend>
+          <div class="cfg-flags" id="cfg-flags"></div>
+        </fieldset>
+
+        <label class="cfg-field">
+          <span>Directives principales (une règle par ligne)</span>
+          <textarea id="cfg-primordiales" rows="3" placeholder="Ex. Tout ajout doit enrichir le projet sans supprimer l’existant."></textarea>
+        </label>
+        <label class="cfg-field">
+          <span>Directives secondaires (une règle par ligne)</span>
+          <textarea id="cfg-secondaires" rows="2" placeholder="Ex. Privilégier des ajouts légers et lisibles."></textarea>
+        </label>
+        <label class="cfg-field">
+          <span>Interdictions (une règle par ligne)</span>
+          <textarea id="cfg-interdictions" rows="2" placeholder="Ex. Aucune publicité ni lien externe."></textarea>
+        </label>
+      </div>
+
+      <div class="cfg-preview">
+        <div class="cfg-preview-head">
+          <strong>Aperçu de votre <code>true.md</code></strong>
+          <div class="cfg-preview-actions">
+            <button class="copy-button" id="cfg-copy" type="button">Copier true.md</button>
+            <button class="copy-button" id="cfg-download" type="button">Télécharger true.md</button>
+          </div>
+        </div>
+        <pre><code id="cfg-output"></code></pre>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+document.querySelectorAll('[data-copy-target]').forEach((button) => {
+  button.addEventListener('click', async () => {
+    const target = document.getElementById(button.dataset.copyTarget);
+    await navigator.clipboard.writeText(target.textContent);
+    button.textContent = 'Copié';
+    setTimeout(() => { button.textContent = 'Copier le code'; }, 1400);
+  });
+});
+</script>
+</body>
+</html>

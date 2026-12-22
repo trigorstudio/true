@@ -1,0 +1,14 @@
+{
+  "operation": "add",
+  "author": { "id": "example-user" },
+  "manifest": {
+    "permissions": ["draw"],
+    "intent": "Ajouter une fleur simple"
+  },
+  "files": [
+    {
+      "path": "entities/flower.js",
+      "content": "export function draw(ctx) {\n  ctx.fillRect(4, 4, 12, 12);\n}\n"
+    }
+  ]
+}
