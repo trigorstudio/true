@@ -147,3 +147,9 @@ Limites actuelles :
 - les comptes, votes, budgets et journaux sont des modèles en mémoire/fichier, pas encore un service persistant ;
 - la GitHub App est un manifeste de départ, pas encore un service webhook complet ni un flux OAuth « Connect GitHub » ;
 - les appels OpenRouter réels et payants n'ont pas encore été testés bout en bout.
+
+## Licence
+
+TRUE Protocol est distribué sous [GNU Affero General Public License version 3.0 uniquement](LICENSE) (`AGPL-3.0-only`).
+
+Copyright (c) 2026 trigorstudio.
