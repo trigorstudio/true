@@ -180,7 +180,9 @@ test('le manifeste de GitHub App demande les droits d’écriture nécessaires a
   const manifeste = readFileSync(new URL('../app.yml', import.meta.url), 'utf8');
   assert.match(manifeste, /contents: write/);
   assert.match(manifeste, /pull_requests: write/);
-  assert.match(manifeste, /true-lemon\.vercel\.app/);
+  assert.match(manifeste, /url: https:\/\/true-protocol\.vercel\.app\/api\/github-webhook/);
+  assert.match(manifeste, /redirect_url: https:\/\/true-protocol\.vercel\.app\/github\/callback/);
+  assert.match(manifeste, /- https:\/\/true-protocol\.vercel\.app\/github\/callback/);
 });
 
 test('après une fusion, la fenêtre TRUE prévient la page hôte, désactive le bouton et se ferme', () => {
@@ -208,13 +210,15 @@ test('la fenêtre reste concise et sans doublon', () => {
 
 test('la permissivité apparaît après le PEGI avec la couleur de son niveau', async () => {
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
-  for (const [permissivite, libelle, couleur] of [
-    ['yolo', 'YOLO', '#86efac'],
-    ['modere', 'Modéré', '#fdba74'],
-    ['strict', 'Strict', '#fca5a5'],
+  for (const [permissivite, libelle, couleur, explication] of [
+    ['yolo', 'YOLO', '#86efac', /créatives et ambitieuses/],
+    ['modere', 'Modéré', '#fdba74', /un peu ambiguës/],
+    ['strict', 'Strict', '#fca5a5', /en cas de doute, refuse/],
   ]) {
     const element = () => ({
       children: [],
+      attributes: new Map(),
+      setAttribute(name, value) { this.attributes.set(name, value); },
       get childElementCount() { return this.children.length; },
       append(...children) { this.children.push(...children); },
       replaceChildren(...children) { this.children = children; },
@@ -242,7 +246,61 @@ test('la permissivité apparaît après le PEGI avec la couleur de son niveau', 
     assert.equal(badge.textContent, libelle);
     assert.equal(badge.className, `permissivite-badge ${permissivite}`);
     assert.ok(css.includes(`.permissivite-badge.${permissivite} { background: ${couleur}; }`));
+    assert.match(pegi.attributes.get('data-tooltip'), /Adapté dès 7 ans/);
+    assert.match(badge.attributes.get('data-tooltip'), explication);
+    for (const pill of [pegi, badge]) {
+      assert.equal(pill.tabIndex, 0);
+      assert.ok(pill.attributes.get('aria-label').includes(pill.attributes.get('data-tooltip')));
+    }
+    assert.equal(ids.get('directives-badges').children.length, 2);
   }
+  assert.match(css, /\[data-tooltip\]:hover::after,/);
+  assert.match(css, /:not\(:has\(\[data-tooltip\]:hover\)\) \[data-tooltip\]:focus::after\s*\{\s*content: attr\(data-tooltip\)/);
+  assert.match(css, /inset: 100% 0 auto/);
+});
+
+test('le résumé des drapeaux explique les huit états et distingue la violence cartoon', async () => {
+  const drapeaux = [
+    { libelle: '<Grossièretés>', autorise: true },
+    { libelle: 'Violence', autorise: false, niveau: 'cartoon' },
+    ...['Peur / horreur', 'Sexualisation', 'Pornographie', 'Drogues / alcool', 'Jeux d’argent',
+      'Discrimination / haine'].map((libelle) => ({ libelle, autorise: false })),
+  ];
+  const element = () => ({
+    children: [],
+    attributes: new Map(),
+    get childElementCount() { return this.children.length; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    setAttribute(name, value) { this.attributes.set(name, value); },
+    addEventListener() {},
+  });
+  const ids = new Map(['repo', 'key-zone', 'prompt', 'work', 'status', 'ctx-zone', 'directives-zone',
+    'directives-summary', 'directives-badges', 'directives-details'].map((id) => [id, element()]));
+  runInNewContext(connectPageScript, {
+    URLSearchParams,
+    fetch: async () => ({ ok: true, json: async () => ({ pegi: 7, drapeaux }) }),
+    window: {
+      location: { search: '?project=publictest_true' },
+      localStorage: { getItem: () => null },
+      sessionStorage: { getItem: () => 'sk-or-test-placeholder' },
+    },
+    document: {
+      getElementById: (id) => ids.get(id),
+      createElement: element,
+      createTextNode: (textContent) => ({ textContent }),
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const [, total, , cartoon] = ids.get('directives-badges').children;
+  assert.equal(total.textContent, '1/8 drapeaux autorisés');
+  assert.equal(total.tabIndex, 0);
+  const resume = total.attributes.get('data-tooltip');
+  assert.equal(resume.split('\n').length, 8);
+  assert.match(resume, /^<Grossièretés> : autorisé\nViolence : cartoon\nPeur \/ horreur : interdit/m);
+  assert.equal(cartoon.textContent, 'Violence : cartoon');
+  assert.match(cartoon.attributes.get('data-tooltip'), /sans réalisme, sang ni peur/);
+  assert.equal(ids.get('directives-details').children[0].children[1].textContent, 'Violence : cartoon');
 });
 
 test('le mode aperçu avant ajout est coché par défaut et isole la preview dans une iframe sandboxée', async (t) => {
@@ -554,7 +612,7 @@ test('retour OpenRouter OAuth restaure le projet et le prompt même si callback_
       return { ok: false, json: async () => ({}) };
     },
     window: {
-      location: { href: 'https://true-lemon.vercel.app/connect.html?code=cb-123', search: '?code=cb-123' },
+      location: { href: 'https://true-protocol.vercel.app/connect.html?code=cb-123', search: '?code=cb-123' },
       history: { replaceState: (_s, _t, u) => { replacedUrl = u; } },
       sessionStorage: mockStore,
       localStorage: mockStore,
@@ -610,7 +668,7 @@ test('un loader TRUE protocol reste affiché jusqu’au chargement des directive
     URLSearchParams,
     fetch: () => new Promise((resolve) => { resolveDirectives = resolve; }),
     window: {
-      location: { href: 'https://true-lemon.vercel.app/connect.html?project=publictest_true', search: '?project=publictest_true' },
+      location: { href: 'https://true-protocol.vercel.app/connect.html?project=publictest_true', search: '?project=publictest_true' },
       sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
       localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     },
@@ -716,7 +774,7 @@ test('le bouton Historique enregistre le prompt complet, la vérification et les
       };
     },
     window: {
-      location: { href: 'https://true-lemon.vercel.app/connect.html?project=publictest_true', search: '?project=publictest_true' },
+      location: { href: 'https://true-protocol.vercel.app/connect.html?project=publictest_true', search: '?project=publictest_true' },
       sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
       localStorage: {
         getItem: (k) => localStore.get(k) || null,
@@ -834,7 +892,7 @@ test('en mode démo (?demo=1), la fenêtre affiche un texte neutre sans charger 
   let fetchCalled = false;
   runInNewContext(connectPageScript, {
     window: {
-      location: { search: '?demo=1', href: 'https://true-lemon.vercel.app/connect.html?demo=1' },
+      location: { search: '?demo=1', href: 'https://true-protocol.vercel.app/connect.html?demo=1' },
       sessionStorage: store(),
       localStorage: store(),
       history: { replaceState() {} },
